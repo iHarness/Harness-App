@@ -60,6 +60,17 @@ struct LibraryTests {
         precondition(RenewalPlan.ordered([own]+items).map(\.id) == ["new","old","orbit"])
         precondition(RenewalPlan.reminders(own,now:own.deadline.addingTimeInterval(-86400)).count == 1)
         precondition(RenewalPlan.next(deadline:own.deadline,now:Date(timeIntervalSince1970:0)).timeIntervalSince1970 == 127200)
+        let tick = own.deadline
+        precondition(RenewalPlan.next(deadline:tick.addingTimeInterval(365*86400),now:tick) == tick.addingTimeInterval(363*86400))
+        precondition(RenewalPlan.next(deadline:tick,now:tick) == tick.addingTimeInterval(60))
+        precondition(RenewalPlan.reminders(own,now:tick).isEmpty)
+        precondition(RenewalPlan.reminders(own,now:tick.addingTimeInterval(-1800)) == [tick.addingTimeInterval(-900)])
+        precondition(RenewalPlan.retry(deadline:tick.addingTimeInterval(900),now:tick) == tick.addingTimeInterval(300))
+        precondition(RenewalPlan.retry(deadline:tick,now:tick) == tick.addingTimeInterval(7200))
+        let late = RenewalPlan.pending([own]+items, now:tick) { $0.id == "new" ? tick.addingTimeInterval(1) : tick.addingTimeInterval(-1) }
+        precondition(late.map(\.id) == ["old","orbit"])
+        precondition(!RenewalPlan.confirmed(oldExpiry:own.expiry,oldBuild:49,current:own,build:49))
+        precondition(RenewalPlan.confirmed(oldExpiry:own.expiry,oldBuild:48,current:own,build:49))
         precondition(items.count == 2 && items[0].id == "new" && items[1].icon == nil)
         precondition(items[0].icon == Data([137,80,78,71,13,10,26,10]))
         print("Countdown and icon decoding passed")

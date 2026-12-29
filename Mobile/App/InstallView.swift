@@ -35,6 +35,17 @@ struct InstallView: View {
     @State private var total: Int64?
     @State private var speed = 0.0
 
+    @StateObject private var progress = InstallProgress()
+    private var liveStatus: InstallActivity.ContentState? {
+        guard busy else { return nil }
+        let text = !fetch.stage.isEmpty ? fetch.stage : !downloadStage.isEmpty ? downloadStage : stage
+        var value:Int?
+        if fetch.stage == tr("Загружаем Spotify") { value = fetch.bytes * 100 / Transfer.size }
+        else if !downloadStage.isEmpty, let total, total > 0 { value = Int(100 * Double(bytes) / Double(total)) }
+        else if bridge.stage == 8 { value = Int(bridge.percent) }
+        return .init(stage:text,percent:value.map { min(100,max(0,$0))/5*5 })
+    }
+
     private func renewAll() {
         guard !busy else { return }
         busy = true
@@ -42,13 +53,14 @@ struct InstallView: View {
         lastError = 0
         Task {
             defer { busy = false; progressName = ""; resuming = false }
+            Renewals.begin(batch.filter { !done.contains($0.id) }.count)
             var missing = [String]()
             for item in RenewalPlan.ordered(batch) where !done.contains(item.id) {
                 guard Renewals.source(item) != nil else { missing.append(item.name); continue }
                 progressName = item.name
                 bridge.stage = -1
                 bridge.appleError = 0
-                let status = await Renewals.renew(item,background:false,ports:discovery.ports.sorted(),upgrade:upgrade)
+                let status = await Renewals.attempt(item,background:false,ports:discovery.ports.sorted(),upgrade:upgrade)
                 if status == 72 { continue }
                 if status == 66 && item.id != "orbit" { missing.append(item.name + tr(" (срок пока не изменился)")); continue }
                 guard status == 0 else {
@@ -249,12 +261,16 @@ struct InstallView: View {
         Task {
             if discovery.ports.isEmpty { try? await Task.sleep(for:.milliseconds(800)) }
             let ports = discovery.ports.sorted()
+            if renewal != nil && url != nil { Renewals.begin(1) }
             let remoteFile = url?.path == Transfer.file.path
             let expected = url == nil ? "" : renewal?.id ?? ""
             var result = await Task.detached(priority: .userInitiated) {
                 PhoneBridge.shared.execute(url: url, ports: ports, spotify:remoteFile,expectedID:expected)
             }.value
-            if result == 0, let renewal, url != nil { result = Renewals.verify(renewal) }
+            if result == 0, let renewal, url != nil {
+                result = Renewals.verify(renewal)
+                if result == 0 { UserDefaults.standard.set(1,forKey:"renewedCount") }
+            }
             saved = Transfer.saved; partial = Transfer.partial
             busy = false; code = ""
             resuming = false; leftWhileWaiting = false
@@ -527,7 +543,8 @@ struct InstallView: View {
                 if !initialized, let renewal { file = LocalFiles.source(id:renewal.id) }
                 initialized = true
             }
-            .onDisappear { discovery.stop(); if !usb.isEmpty { Vault.clearRequest() } }
+            .onChange(of:liveStatus) { _, status in progress.display(status) }
+            .onDisappear { progress.display(nil); discovery.stop(); if !usb.isEmpty { Vault.clearRequest() } }
             .task(id:usb) {
                 while !usb.isEmpty && !Task.isCancelled {
                     do {

@@ -1,3 +1,4 @@
+import WidgetKit
 import SwiftUI
 import BackgroundTasks
 import UserNotifications
@@ -54,43 +55,97 @@ enum Renewals {
         return list.sorted { $0.expiry < $1.expiry }
     }
 
+    private static let defaults = UserDefaults.standard
+    private static var build: Int { Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0 }
+
     static func due(_ app: SignedApp) -> Date {
         let key = "due." + app.id
-        let defaults = UserDefaults.standard
-        if defaults.double(forKey:key+".expiry") != app.expiry || defaults.object(forKey:key) == nil {
+        if defaults.double(forKey:key+".expiry") != app.expiry || defaults.object(forKey:key) == nil || !defaults.bool(forKey:key+".v49") {
             defaults.set(RenewalPlan.next(deadline:app.deadline,now:.now),forKey:key)
             defaults.set(app.expiry,forKey:key+".expiry")
+            defaults.set(true,forKey:key+".v49")
         }
         return defaults.object(forKey:key) as? Date ?? .now
     }
 
     static func schedule() {
-        guard enabled else {
+        guard enabled, let date = apps.map(due).min() else {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier:taskID)
+            defaults.removeObject(forKey:"nextAttempt")
+            defaults.set(false,forKey:"scheduleFailed")
             return
         }
         let request = BGAppRefreshTaskRequest(identifier:taskID)
-        request.earliestBeginDate = apps.map(due).min() ?? Date.now.addingTimeInterval(7200)
-        do { try BGTaskScheduler.shared.submit(request); UserDefaults.standard.set(false,forKey:"scheduleFailed") }
-        catch { UserDefaults.standard.set(true,forKey:"scheduleFailed") }
+        request.earliestBeginDate = date
+        do {
+            try BGTaskScheduler.shared.submit(request)
+            defaults.set(date.timeIntervalSince1970,forKey:"nextAttempt")
+            defaults.set(false,forKey:"scheduleFailed")
+        } catch { defaults.set(true,forKey:"scheduleFailed") }
+    }
+
+    // Replacing Harness can terminate this process before the installer replies.
+    static func reconcile() {
+        guard defaults.object(forKey:"previousExpiry") != nil else { return }
+        if RenewalPlan.confirmed(oldExpiry:defaults.double(forKey:"previousExpiry"),
+            oldBuild:defaults.integer(forKey:"previousBuild"),current:Library.orbit,build:build) {
+            defaults.set(defaults.integer(forKey:"renewedCount")+1,forKey:"renewedCount")
+            defaults.removeObject(forKey:"previousExpiry")
+        }
+    }
+
+    static func begin(_ count:Int) {
+        defaults.removeObject(forKey:"previousExpiry")
+        defaults.set(0,forKey:"renewedCount")
+        defaults.set(count,forKey:"attemptCount")
+        defaults.set(Date.now.timeIntervalSince1970,forKey:"lastAttempt")
+    }
+
+    static func attempt(_ item:SignedApp, background:Bool, ports:[Int] = [], upgrade:Bool = false) async -> Int32 {
+        if item.id == "orbit" {
+            defaults.set(item.expiry,forKey:"previousExpiry")
+            defaults.set(build,forKey:"previousBuild")
+        }
+        let status = await renew(item,background:background,ports:ports,upgrade:upgrade)
+        if item.id != "orbit" && status == 0 {
+            defaults.set(defaults.integer(forKey:"renewedCount")+1,forKey:"renewedCount")
+        } else if item.id == "orbit" && status != 0 {
+            defaults.removeObject(forKey:"previousExpiry")
+        }
+        return status
     }
 
     static func refresh() async {
         guard enabled else { return }
-        if await UIApplication.shared.isProtectedDataAvailable, !records.isEmpty {
+        let pending = RenewalPlan.pending(apps,now:.now,due:due)
+        guard !pending.isEmpty else { schedule(); return }
+        begin(pending.count)
+        for item in pending {
+            defaults.set(RenewalPlan.retry(deadline:item.deadline,now:.now),forKey:"due."+item.id)
+        }
+        // Reserve the retry before iOS can interrupt the task.
+        schedule()
+        guard await UIApplication.shared.isProtectedDataAvailable else { return }
+        if !records.isEmpty {
             _ = await Task.detached { PhoneBridge.shared.execute(url:nil,ports:[],background:true,inventory:true) }.value
         }
-        let pending = RenewalPlan.ordered(apps.filter { due($0) <= .now })
-        for item in pending {
-            UserDefaults.standard.set(Date.now.addingTimeInterval(7200),forKey:"due."+item.id)
-        }
-        schedule()
         for item in pending {
             guard enabled, !Task.isCancelled, await UIApplication.shared.isProtectedDataAvailable else { break }
-            _ = await renew(item,background:true)
+            _ = await attempt(item,background:true)
+            if item.id != "orbit" {
+                schedule()
+                await reminders()
+                await publishLibrary()
+            }
         }
         schedule()
         await reminders()
+    }
+
+    @MainActor static func publishLibrary() {
+        guard let shared = Library.shared, let data = try? JSONEncoder().encode(apps) else { return }
+        do { try data.write(to:shared,options:.atomic); WidgetCenter.shared.reloadAllTimelines() }
+        catch { return }
     }
 
     @MainActor static func reminders() async {
@@ -116,6 +171,10 @@ struct RenewalSettings: View {
     @AppStorage("autoRefresh") private var auto = false
     @AppStorage("reminders") private var alerts = false
     @AppStorage("scheduleFailed") private var failed = false
+    @AppStorage("nextAttempt") private var next = 0.0
+    @AppStorage("lastAttempt") private var last = 0.0
+    @AppStorage("attemptCount") private var count = 0
+    @AppStorage("renewedCount") private var successes = 0
     @State private var denied = false
     var body: some View {
         Section {
@@ -130,10 +189,26 @@ struct RenewalSettings: View {
                     await Renewals.reminders()
                 }
             }
+            if last > 0 {
+                VStack(alignment:.leading,spacing:4) {
+                    Text(AppLanguage.choose("Обновлено","Поновлено","Renewed") + " · " + String(successes) + "/" + String(count))
+                    Text(DisplayDate.string(Date(timeIntervalSince1970:last))).font(.caption).foregroundStyle(.secondary)
+                    if successes < count {
+                        Text(AppLanguage.choose("Проверь даты в списке и обнови остальные вручную.","Перевір дати у списку й понови решту вручну.","Check the dates and refresh remaining apps manually.")).font(.footnote)
+                    }
+                }
+            }
+            if auto && !failed && next > 0 {
+                let date = Date(timeIntervalSince1970:next)
+                Text(date < .now ? AppLanguage.choose("Ждём запуска от iOS","Чекаємо запуску від iOS","Waiting for iOS") : AppLanguage.choose("Не раньше ","Не раніше ","Earliest attempt · ") + DisplayDate.string(date)).font(.footnote)
+            }
             if denied || (failed && auto) {
                 Link(denied ? tr("Разрешить уведомления") : tr("Проверить фоновое обновление"),destination:URL(string:UIApplication.openSettingsURLString)!)
             }
         } header: { Text(tr("Подпись приложений")) }
-        footer: { Text(tr("Раз в 3 дня Harness попробует продлить подпись. Нужны интернет, VPN и доступ к ключам на разблокированном iPhone. Время запуска выбирает iOS. Если пришло напоминание, нажми «Обновить все».")) }
+        footer: { Text(AppLanguage.choose(
+            "Планируем обновление за 48 часов до конца подписи. Время выбирает iOS. Нужны интернет, VPN и доступ к ключам. Если пришло напоминание, открой Harness и нажми «Обновить все».",
+            "Плануємо поновлення за 48 годин до кінця підпису. Час обирає iOS. Потрібні інтернет, VPN і доступ до ключів. Якщо прийшло нагадування, відкрий Harness і натисни «Оновити всі».",
+            "Refresh is scheduled 48 hours before expiry. iOS decides when it runs. Internet, VPN and key access are required. If reminded, open Harness and tap Refresh All.")) }
     }
 }

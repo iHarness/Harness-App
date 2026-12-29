@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 @main
 struct Harness: App {
+    init() { InstallProgress.cleanup(); Renewals.reconcile() }
     var body: some Scene { WindowGroup { Dashboard() }.backgroundTask(.appRefresh(Renewals.taskID)) { await Renewals.refresh() } }
 }
 
@@ -24,6 +25,14 @@ struct Dashboard: View {
     @State private var selectedTab = 0
     @AppStorage("orbitGuide3") var seenGuide = false
     @State private var all = false
+    @AppStorage("showRefreshAll") private var shortcut = false
+    private func quickAction(_ refresh:Bool) {
+        guard !installer, !all, !spotify, renewal == nil, !connection, !help, !picker else { return }
+        selectedTab = 0
+        reload()
+        if refresh { if !apps.isEmpty { all = true } }
+        else { installer = true }
+    }
     @AppStorage("selectedArt") private var art = ""
     @StateObject private var discovery = PairingPorts()
     @State private var refreshing = false
@@ -88,7 +97,14 @@ struct Dashboard: View {
             .sheet(isPresented: $spotify, onDismiss: reload) {
                 InstallView(spotify:true) { spotify = false; Task { try? await Task.sleep(for:.milliseconds(450)); picker = true } }
             }
+            .onChange(of:shortcut, initial:true) {
+                if shortcut { shortcut = false; quickAction(true) }
+            }
             .onOpenURL { url in
+                if url.scheme == "orbit-library", url.host == "refresh" || url.host == "add" {
+                    quickAction(url.host == "refresh")
+                    return
+                }
                 guard url.isFileURL, url.pathExtension.lowercased() == "ipa" else { return }
                 Task {
                     do {

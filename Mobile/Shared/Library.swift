@@ -80,10 +80,27 @@ enum RenewalPlan {
             + items.filter { $0.id == "orbit" }.prefix(1)
     }
     static func reminders(_ app: SignedApp, now: Date) -> [Date] {
-        [48,24,6].map { app.deadline.addingTimeInterval(-Double($0)*3600) }.filter { $0 > now }
+        let dates = [48,24,6].map { app.deadline.addingTimeInterval(-Double($0)*3600) }.filter { $0 > now }
+        if dates.isEmpty, app.deadline > now.addingTimeInterval(60) {
+            // Keep the same request time on repeated launches.
+            return [3600,900,300,60].map { app.deadline.addingTimeInterval(-Double($0)) }
+                .filter { $0 > now }.prefix(1).map { $0 }
+        }
+        return dates
+    }
+    static func retry(deadline: Date, now: Date) -> Date {
+        let left = deadline.timeIntervalSince(now)
+        return now.addingTimeInterval(left <= 0 ? 7200 : min(7200,max(60,left / 3)))
+    }
+    static func pending(_ items:[SignedApp], now:Date, due:(SignedApp)->Date) -> [SignedApp] {
+        ordered(items.filter { due($0) <= now })
+    }
+    static func confirmed(oldExpiry:Double, oldBuild:Int, current:SignedApp?, build:Int) -> Bool {
+        guard let current else { return false }
+        return current.expiry > oldExpiry || (current.expiry == oldExpiry && build > oldBuild)
     }
     static func next(deadline: Date, now: Date) -> Date {
-        max(now.addingTimeInterval(60), min(now.addingTimeInterval(3*86400),deadline.addingTimeInterval(-48*3600)))
+        max(now.addingTimeInterval(60), deadline.addingTimeInterval(-48*3600))
     }
 }
 
