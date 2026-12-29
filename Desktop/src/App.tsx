@@ -1,3 +1,4 @@
+import { ReportButton } from "./components/ReportButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 import { checkForUpdates } from "./update";
@@ -331,7 +332,7 @@ function App() {
           </button>
         </div>
         <div className="header-actions">
-          <button className="toolbar-button" onClick={() => openUrl("https://github.com/iHarness/Harness-Website/issues/new?template=bug.yml").catch(()=>toast.error(t("app.open_github_failed")))}>{t("harness.report")}</button>
+          <ReportButton />
           <button className="toolbar-button" onClick={() => openUrl("https://github.com/smokedevv").catch(() => toast.error(t("app.open_github_failed")))}>@smokedevv</button>
           <button
             className="toolbar-button"

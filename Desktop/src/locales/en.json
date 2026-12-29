@@ -279,8 +279,7 @@
         "Delete other sideloaded apps to free up space for this one.",
         "Expired apps still count towards the 3 app limit."
       ]
-    },
-    "support_message": "If the issue persists, press \"Copy to clipboard\" and send the copied error to the <discord>Discord</discord> or a <github>GitHub issue</github> for support."
+    }
   },
   "update": {
     "new_version_available": "A new version is available: {{version}}. Do you want to update?",
@@ -289,6 +288,7 @@
     "failed_download": "Failed to download update: {{error}}"
   },
   "harness": {
+    "report_failed": "Could not open the report form.",
     "report": "Report a bug",
     "pairHelp": "On iPhone, open Add IPA → Receive from PC via USB. Enter the Harness code shown on that iPhone.",
     "signHelp": "On iPhone, open Add IPA → Transfer signature from PC. Enter the Harness code shown on that iPhone.",

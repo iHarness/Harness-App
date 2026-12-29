@@ -1,3 +1,4 @@
+import { ReportButton } from "./ReportButton";
 import { OperationState } from "./operations";
 import "./OperationView.css";
 import { Modal } from "./Modal";
@@ -9,7 +10,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { ErrorVariant, getErrorSuggestions, parseLinkToken } from "../errors";
 import { useStore } from "../StoreContext";
 import { usePlatform } from "../PlatformContext";
@@ -197,29 +198,7 @@ export default ({
             </ul>
           )}
           {!underage && (
-            <p>
-              <Trans
-                i18nKey="error.support_message"
-                components={{
-                  discord: (
-                    <span
-                      onClick={() => openUrl("https://discord.gg/EA6yVgydBz")}
-                      role="link"
-                      className="error-link"
-                    />
-                  ),
-                  github: (
-                    <span
-                      onClick={() =>
-                        openUrl("https://github.com/nab138/iloader/issues")
-                      }
-                      role="link"
-                      className="error-link"
-                    />
-                  ),
-                }}
-              />
-            </p>
+            <ReportButton className="action-button" />
           )}
           <button
             style={{ width: "100%" }}

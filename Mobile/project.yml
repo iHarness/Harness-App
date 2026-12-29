@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: "45"
-    MARKETING_VERSION: "4.3.0"
+    CURRENT_PROJECT_VERSION: "46"
+    MARKETING_VERSION: "4.3.1"
     CODE_SIGNING_ALLOWED: NO
     TARGETED_DEVICE_FAMILY: "1,2"
 targets:
@@ -26,8 +26,8 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Harness
-        CFBundleShortVersionString: "4.3.0"
-        CFBundleVersion: "45"
+        CFBundleShortVersionString: "4.3.1"
+        CFBundleVersion: "46"
         LSApplicationQueriesSchemes: [localdevvpn]
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [com.smokedevv.orbit.refresh]
@@ -55,7 +55,7 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Harness
-        CFBundleShortVersionString: "4.3.0"
-        CFBundleVersion: "45"
+        CFBundleShortVersionString: "4.3.1"
+        CFBundleVersion: "46"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

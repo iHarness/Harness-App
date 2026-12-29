@@ -1,3 +1,4 @@
+import { ReportButton } from "./components/ReportButton";
 import React, {
   createContext,
   useCallback,
@@ -9,7 +10,7 @@ import { Modal } from "./components/Modal";
 import "./ErrorContext.css";
 import { toast } from "sonner";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useStore } from "./StoreContext";
 import {
   AppError,
@@ -164,29 +165,7 @@ export const ErrorProvider: React.FC<{ children: React.ReactNode }> = ({
               </ul>
             )}
             {error?.type !== "underage" && (
-              <p>
-                <Trans
-                  i18nKey="error.support_message"
-                  components={{
-                    discord: (
-                      <span
-                        onClick={() => openUrl("https://discord.gg/EA6yVgydBz")}
-                        role="link"
-                        className="error-link"
-                      />
-                    ),
-                    github: (
-                      <span
-                        onClick={() =>
-                          openUrl("https://github.com/nab138/iloader/issues")
-                        }
-                        role="link"
-                        className="error-link"
-                      />
-                    ),
-                  }}
-                />
-              </p>
+              <ReportButton className="action-button" />
             )}
           </div>
 
