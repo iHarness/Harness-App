@@ -1,34 +1,70 @@
-# Harness
+[![Harness для iPhone, Windows і Linux](docs/readme.svg)](https://iharness.github.io/Harness-Website/)
 
-Установлюй програми з IPA на свій iPhone і стеж за терміном їхнього підпису.
+<p align="center">
+  <a href="https://github.com/iHarness/Harness-Website/releases/latest/download/Harness-Windows-x64.exe"><strong>Windows · .exe</strong></a>　/　
+  <a href="https://github.com/iHarness/Harness-Website/releases/latest/download/Harness-Linux-amd64.deb"><strong>Linux · .deb</strong></a>　/　
+  <a href="https://github.com/iHarness/Harness-Website/releases/latest"><strong>Усі файли релізу</strong></a>
+</p>
 
-[Сайт](https://iharness.github.io/Harness-Website/) · [Завантаження](https://github.com/iHarness/Harness-Website/releases/latest) · [Інструкція](GUIDE.md) · [Повідомити про помилку](https://iharness.github.io/Harness-Website/report.html)
+**Harness встановлює програми з файлів IPA на iPhone.** У бібліотеці видно, коли закінчиться підпис кожної програми. Найближчу дату можна винести на домашній екран у віджеті.
 
-## Перший запуск
+## Перше встановлення
 
-1. Завантаж Harness для Windows x64 або Linux amd64. ПК сам завантажить і перевірить актуальну версію для iPhone.
-2. Підключи розблокований iPhone кабелем, підтвердь довіру до комп’ютера й увійди в Harness. Вибери «Встановити Harness на iPhone».
-3. У Harness на iPhone відкрий налаштування, вибери мову та ввійди в той самий акаунт. У «Додати IPA» отримай налаштування з ПК через USB. Введи код з екрана iPhone у вікні сполучення на ПК.
-4. Увімкни налаштований VPN на телефоні. Вибери «Додати IPA», відкрий файл і натисни «Встановити на iPhone».
+Підготуй розблокований iPhone, USB-кабель і комп’ютер із Windows x64 або Linux amd64. Окремо завантажувати Harness.ipa не потрібно.
 
-Для поновлення підпису натисни «Оновити» біля програми. Якщо видалив її з iPhone, потягни список униз або вибери «…» → «Прибрати зі списку». Збережений IPA залишиться доступним.
+1. **На комп’ютері** відкрий Harness, під’єднай iPhone і підтвердь довіру. Увійди у свій обліковий запис Apple та натисни **Встановити Harness на iPhone**.
+2. **На iPhone** відкрий Harness і в налаштуваннях увійди в той самий обліковий запис. У розділі **Додати IPA** отримай налаштування з ПК. Введи код з екрана телефона у вікні сполучення на комп’ютері.
+3. **Від’єднай кабель.** Увімкни налаштований VPN, натисни **Додати IPA**, вибери файл і натисни **Встановити на iPhone**.
 
-Робота через LTE й оновлення самого Harness залежать від доступності служб iOS. Система визначає час запуску фонових завдань. Якщо Harness уже не відкривається або сполучення скинуто, для відновлення може знадобитися комп’ютер. [Перевірки на пристрої](docs/device-test.md)
+[Покрокова інструкція](GUIDE.md) · [Повідомити про помилку приватно](https://iharness.github.io/Harness-Website/report.html)
+
+## Після встановлення
+
+| Що хочеш зробити | Де це знайти |
+| --- | --- |
+| Поновити підпис | **Програми → Оновити** біля назви або **Оновити всі** |
+| Повторити спробу після помилки | **Додати IPA** → вибери вже завантажений файл |
+| Прибрати видалену програму | Потягни список униз або вибери **… → Прибрати зі списку**. Файл IPA залишиться на телефоні |
+
+> [!NOTE]
+> Завантажити IPA можна через мобільний інтернет. Для встановлення Harness має з’єднатися зі службами iOS через VPN. Якщо на LTE це не вдається, спробуй Wi-Fi. Поновлення самого Harness ще тестуємо. Якщо він перестав відкриватися або сполучення скинуто, для відновлення може знадобитися ПК.
 
 ## Розробка
 
-| Каталог | Що всередині | Як перевірити |
-| --- | --- | --- |
-| [Mobile](Mobile) | SwiftUI, віджет, модуль Rust | На macOS з Xcode, XcodeGen і Rust для aarch64-apple-ios запусти ./Mobile/build.sh |
-| [Desktop](Desktop) | Tauri, React, isideload | У Desktop виконай bun install --frozen-lockfile, bun test tests/updater.test.ts і bun run build |
-| [Workflows](.github/workflows) | Збірки для трьох платформ | build.yml для iPhone і desktop.yml для ПК запускаються окремо |
+[Mobile](Mobile) містить застосунок на SwiftUI, віджет і модуль Rust. [Desktop](Desktop) містить інсталятор на Tauri й React. [Збірки GitHub Actions](https://github.com/iHarness/Harness-App/actions) запускаються окремо для телефона і ПК.
 
-[Порядок випуску](docs/release.md)
+<details>
+<summary><strong>Перевірити інтерфейс для ПК</strong> · Bun</summary>
 
-Автор [@smokedevv](https://github.com/smokedevv) · [Внески](CONTRIBUTING.md) · [Безпека](SECURITY.md) · [Сторонні компоненти](THIRD_PARTY_NOTICES.txt)
+З кореня репозиторію виконай
 
-## Ліцензія
+```sh
+cd Desktop
+bun install --frozen-lockfile
+bun test tests/updater.test.ts
+bun run build
+```
 
-Власний код Harness доступний за [ліцензією MIT](LICENSE). Автор — [@smokedevv](https://github.com/smokedevv). Для назви, логотипів та іконок діють [окремі умови](BRANDING.md).
+Для створення інсталяторів дивись [desktop.yml](.github/workflows/desktop.yml).
 
-Версія для ПК спирається на [iloader](https://github.com/nab138/iloader) від nab138. Сторонні компоненти зберігають [свої ліцензії](THIRD_PARTY_NOTICES.txt).
+</details>
+
+<details>
+<summary><strong>Зібрати IPA</strong> · macOS, Xcode, XcodeGen і Rust</summary>
+
+З кореня репозиторію виконай
+
+```sh
+rustup target add aarch64-apple-ios
+./Mobile/build.sh
+```
+
+Скрипт запускає тести й створює непідписаний IPA. [Перевірки на iPhone](docs/device-test.md) · [Порядок випуску](docs/release.md)
+
+</details>
+
+[Як долучитися](CONTRIBUTING.md) · [Безпека](SECURITY.md) · [Код сайту](https://github.com/iHarness/Harness-Website)
+
+---
+
+**Harness** від [@smokedevv](https://github.com/smokedevv). Власний код поширюється за [MIT](LICENSE). Для [назви й графіки](BRANDING.md) діють окремі умови. Інсталятор для ПК базується на [iloader](https://github.com/nab138/iloader) від nab138. [Ліцензії сторонніх компонентів](THIRD_PARTY_NOTICES.txt).
