@@ -63,7 +63,7 @@ rustup target add aarch64-apple-ios
 
 </details>
 
-[Як долучитися](CONTRIBUTING.md) · [Безпека](SECURITY.md) · [Код сайту](https://github.com/iHarness/Harness-Website)
+[План оновлень](ROADMAP.md) · [Як долучитися](CONTRIBUTING.md) · [Безпека](SECURITY.md) · [Код сайту](https://github.com/iHarness/Harness-Website)
 
 ---
 
