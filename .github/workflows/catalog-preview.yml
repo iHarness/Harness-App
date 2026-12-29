@@ -1,0 +1,30 @@
+name: Catalog sample preview
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          cd Mobile/Tests
+          bash build-test.sh
+          unzip -q HarnessTest.ipa
+          app=Payload/OrbitTest.app
+          plutil -replace CFBundleSupportedPlatforms.0 -string iPhoneSimulator "$app/Info.plist"
+          xcrun --sdk iphonesimulator swiftc -parse-as-library -target "$(uname -m)-apple-ios17.4-simulator" -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" LaunchTest.swift -o "$app/OrbitTest"
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS" in k for d in v if d["name"].startswith("iPhone")))')
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          xcrun simctl launch "$device" com.smokedevv.launchtest
+          sleep 8
+          xcrun simctl io "$device" screenshot sample.png
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Sample
+          path: Mobile/Tests/sample.png
