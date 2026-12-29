@@ -8,3 +8,4 @@ int32_t orbit_install(const char *path, const char *email, const char *password,
 int32_t orbit_certificates(const char *email, const char *password, const char *team, const char *serial, OrbitEvent event, OrbitStore storage);
 int32_t orbit_key_matches(const uint8_t *key,int32_t k,const uint8_t *cert,int32_t c);
 int32_t orbit_discover(uint16_t *ports, int32_t capacity);
+int32_t orbit_validate_ipa(const char *path);

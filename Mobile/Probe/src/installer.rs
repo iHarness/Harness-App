@@ -1117,3 +1117,34 @@ fn embedded_seed() {
         fs::read(app.join("Harness.seed")).unwrap()
     );
 }
+
+// Verify ZIP structure and entry CRCs before promoting a network download.
+fn valid_download(path: &Path) -> std::io::Result<bool> {
+    use std::io::{Read, Error, ErrorKind};
+    let mut zip = zip::ZipArchive::new(File::open(path)?)?;
+    if zip.len() > 100000 { return Ok(false); }
+    let mut remaining = 6u64 << 30;
+    let mut apps = 0;
+    for i in 0..zip.len() {
+        let mut item = zip.by_index(i)?;
+        if item.is_symlink() || item.enclosed_name().is_none() || item.size() > remaining { return Ok(false); }
+        let name = item.name().map_err(|_| Error::from(ErrorKind::InvalidData))?;
+        let parts: Vec<_> = name.split('/').collect();
+        if matches!(parts.as_slice(), ["Payload", bundle, "Info.plist"] if bundle.ends_with(".app")) {
+            apps += 1;
+        }
+        let len = item.size();
+        if std::io::copy(&mut item.by_ref().take(len+1), &mut std::io::sink())? != len { return Ok(false); }
+        remaining -= len;
+    }
+    Ok(apps == 1)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn orbit_validate_ipa(path: *const std::os::raw::c_char) -> i32 {
+    if path.is_null() { return 0; }
+    std::panic::catch_unwind(|| {
+        let Ok(path) = (unsafe { std::ffi::CStr::from_ptr(path) }).to_str() else { return 0 };
+        i32::from(valid_download(Path::new(path)).unwrap_or(false))
+    }).unwrap_or(0)
+}

@@ -28,6 +28,12 @@ struct InstallView: View {
     @State private var progressName = ""
     @State private var done = Set<String>()
     var spotify = false
+    var incoming: URL? = nil
+    @State private var pending = DirectDownload.pending
+    @State private var restart = false
+    @State private var bytes: Int64 = 0
+    @State private var total: Int64?
+    @State private var speed = 0.0
 
     private func renewAll() {
         guard !busy else { return }
@@ -78,21 +84,22 @@ struct InstallView: View {
             problem = tr("Вставь прямую HTTPS-ссылку на IPA."); return
         }
         busy = true; downloadStage = tr("Загружаем IPA на iPhone"); problem = ""; lastError = 0
+        bytes = 0; total = nil; speed = 0
         request = Task {
-            defer { busy = false; downloadStage = ""; request = nil }
+            defer { busy = false; downloadStage = ""; request = nil; pending = DirectDownload.pending }
             do {
-                let (tmp,response) = try await Transfer.network.download(from:url)
-                defer { try? FileManager.default.removeItem(at:tmp) }
-                guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.scheme == "https" else { throw URLError(.badServerResponse) }
-                let proposed = response.suggestedFilename ?? "Download.ipa"
-                let name = URL(fileURLWithPath:proposed).lastPathComponent
-                let safe = name.lowercased().hasSuffix(".ipa") && !name.hasPrefix(".") && name.utf8.count < 200 ? name : "Download.ipa"
-                downloadStage = tr("Сохраняем IPA")
-                request = nil
-                file = try await Task.detached { try LocalFiles.save(tmp,asName:safe) }.value
+                let transfer = DirectDownload(url) { n,size,rate in
+                    Task { @MainActor in bytes = n; total = size; speed = rate }
+                }
+                file = try await transfer.run()
                 files = LocalFiles.list(); link = ""
+            } catch DirectDownload.Failure.restart {
+                restart = true
             } catch {
-                problem = Task.isCancelled ? tr("Загрузка отменена.") : tr("Проверь прямую ссылку на IPA, свободное место и доступ Harness к сотовым данным.")
+                if !Task.isCancelled {
+                    problem = (error as? CocoaError)?.code == .fileWriteOutOfSpace ? explain(37) :
+                       tr("Проверь прямую ссылку на IPA, свободное место и доступ Harness к сотовым данным.")
+                }
             }
         }
     }
@@ -194,6 +201,43 @@ struct InstallView: View {
         default: return tr("Перезапусти Harness или установи приложение через ПК.")
         }
     }
+    @StateObject private var monitor = RouteMonitor()
+    @State private var checks: [String] = []
+    private func diagnose() {
+        guard !busy else { return }
+        checks = []; busy = true; problem = ""; lastError = 0; connected = false
+        code = ""; bridge.appleError = 0; bridge.stage = -1
+        Task {
+            defer { busy = false; code = "" }
+            func failed(_ n:Int32) { lastError = n; problem = explain(n) }
+            let root = URL.applicationSupportDirectory
+            if let capacity = try? root.resourceValues(forKeys:[.volumeAvailableCapacityKey]).volumeAvailableCapacity {
+                let bytes = (try? file?.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0
+                guard capacity > max(1_048_576,bytes) else { failed(37); return }
+                checks.append(AppLanguage.choose("Свободно","Вільно","Available") + " · " + ByteCountFormatter.string(fromByteCount:Int64(capacity),countStyle:.file))
+            }
+            hasPair = (try? Vault.read(Vault.pairing))?.isEmpty == false
+            guard hasPair else { failed(10); return }
+            checks.append(tr("Настройка сохранена"))
+            if monitor.route == "offline" {
+                problem = AppLanguage.choose("Включи интернет и повтори проверку.","Увімкни інтернет і повтори перевірку.","Connect to the internet and try again.")
+                return
+            }
+            if discovery.ports.isEmpty { try? await Task.sleep(for:.milliseconds(800)) }
+            let ports = discovery.ports.sorted()
+            let result = await Task.detached { PhoneBridge.shared.execute(url:nil,ports:ports) }.value
+            guard result == 0 else { failed(result); return }
+            connected = true
+            checks.append(tr("iPhone подключён"))
+            guard let saved = SavedAccount.load() else { failed(46); return }
+            bridge.certs = []; bridge.stage = 3
+            let status = await Task.detached { PhoneBridge.shared.certificates(saved,remove:nil) }.value
+            guard status == 0 else { failed(status); return }
+            checks.append("Apple ID")
+            let valid = bridge.certs.filter { ($0.expires ?? 0) > Date().timeIntervalSince1970 }.count
+            checks.append(AppLanguage.choose("Действующие сертификаты","Чинні сертифікати","Valid certificates") + " · " + String(valid))
+        }
+    }
     private func run(_ url: URL?) {
         guard !busy else { return }
         busy = true; problem = ""; complete = false; code = ""
@@ -278,6 +322,14 @@ struct InstallView: View {
                     Label(file == nil ? tr("Выбрать IPA в Файлах") : tr("Выбрать другой IPA"),systemImage:"doc.badge.plus")
                 }
             } footer: { Text(tr("Файл останется в Harness даже после ошибки. Устанавливай только приложения из знакомых источников.")) }
+            if let pending {
+                Section {
+                    Text(pending.host ?? "IPA").foregroundStyle(.secondary)
+                    Button(AppLanguage.choose("Продолжить загрузку","Продовжити завантаження","Resume download")) {
+                        link = pending.absoluteString; downloadIPA()
+                    }
+                }
+            }
             DisclosureGroup(tr("Скачать IPA по ссылке")) {
                 TextField("https://…",text:$link).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button(tr("Скачать на iPhone")) { downloadIPA() }.disabled(link.isEmpty)
@@ -337,10 +389,12 @@ struct InstallView: View {
                     Section {
                         Text(fetch.stage.isEmpty ? downloadStage : fetch.stage).font(.headline)
                         if fetch.stage == tr("Загружаем Spotify") {
-                            ProgressView(value:Double(fetch.bytes),total:Double(Transfer.size))
-                            Text(String(format:tr("%.1f / 143.4 МБ · %.2f МБ/с"),Double(fetch.bytes)/1e6,fetch.speed)).monospacedDigit()
+                            DownloadMeter(bytes:Int64(fetch.bytes),total:Int64(Transfer.size),speed:fetch.speed*1e6)
                             Button(tr("Пауза")) { fetch.cancel() }
-                        } else { ProgressView(); if let request { Button(tr("Отменить")) { request.cancel() } } }
+                        } else if let request {
+                            DownloadMeter(bytes:bytes,total:total,speed:speed)
+                            Button(tr("Пауза")) { request.cancel() }
+                        } else { ProgressView() }
                     }
                 } else if queued {
                     Section {
@@ -381,13 +435,18 @@ struct InstallView: View {
                             if lastError > 0 && bridge.appleError != 0 { Text(AppLanguage.choose("Код Apple · \(bridge.appleError)", "Код Apple · \(bridge.appleError)", "Apple code · \(bridge.appleError)")) }
                             if lastError > 0 { Text(AppLanguage.choose("Код Harness · \(lastError)", "Код Harness · \(lastError)", "Harness code · \(lastError)")).font(.caption).foregroundStyle(.secondary) }
                             if lastError == 58 || lastError == 64 { Link(tr("Настройки Harness"),destination:URL(string:UIApplication.openSettingsURLString)!) }
-                            if [12,13,55,56,57,58,59,62,63,64,70].contains(lastError) {
+                            if [16,57,63].contains(lastError) {
+                                Button(tr("Настроить VPN")) { vpn = true }
+                            } else if [12,13,55,56,58,59,62,64,70].contains(lastError) {
                                 Button(tr("Проверить связь ещё раз")) { run(nil) }
                             }
                         }
                     }
                     if #available(iOS 28, *) { Text(pairingType) } else {
                         choices
+                        if usb.isEmpty {
+                            DoctorPanel(route:monitor.route,results:checks,check:diagnose)
+                        }
                         if !hasPair || !usb.isEmpty || [10,11,12,13,14,16,32,47,55,56,57,58,59,62,63,64,70].contains(lastError) || advanced {
                             Section {
                             Label(connected ? tr("iPhone подключён") : hasPair ? tr("Настройка сохранена") : tr("Свяжи iPhone с ПК"),systemImage: connected ? "checkmark.circle.fill" : "iphone")
@@ -434,10 +493,25 @@ struct InstallView: View {
             .navigationTitle((!batch.isEmpty || renewal != nil) ? tr("Обновить") : spotify ? "Spotify" : tr("Добавить IPA")).navigationBarTitleDisplayMode(.inline)
             .toolbar { if !busy { Button(tr("Закрыть")) { dismiss() } } }.tint(.blue)
             .interactiveDismissDisabled(busy)
+            .alert(AppLanguage.choose("Начать загрузку заново?","Почати завантаження знову?","Start over?"),isPresented:$restart) {
+                Button(tr("Отменить"),role:.cancel) {}
+                Button(AppLanguage.choose("Начать заново","Почати знову","Start over"),role:.destructive) {
+                    DirectDownload.clear(); pending = nil; downloadIPA()
+                }
+            } message: {
+                Text(AppLanguage.choose("Файл изменился или сервер не поддерживает продолжение. Уже скачанная часть будет удалена.","Файл змінився або сервер не підтримує продовження. Завантажену частину буде видалено.","The file changed or this server cannot resume. Starting over deletes the partial download."))
+            }
             .sheet(isPresented:$settings,onDismiss:{ account = SavedAccount.load()?.email; problem = "" }) { SettingsView() }
             .sheet(isPresented:$vpn) { ConnectionView() }
             .onChange(of:bridge.stage) { _, stage in
                 if stage != 16 { leftWhileWaiting = false; resuming = false }
+            }
+            .onChange(of:monitor.route) { old, new in
+                guard !old.isEmpty, old != new else { return }
+                connected = false; checks = []
+                if busy, bridge.stage == 16, appPhase == .active, new != "offline" {
+                    resumeInstallation()
+                }
             }
             .onChange(of:appPhase) { _, phase in
                 guard busy, bridge.stage == 16 else { return }
@@ -446,6 +520,7 @@ struct InstallView: View {
             }
             .onAppear {
                 discovery.start()
+                if !initialized, let incoming { file = incoming }
                 if !initialized, let renewal { file = LocalFiles.source(id:renewal.id) }
                 initialized = true
             }

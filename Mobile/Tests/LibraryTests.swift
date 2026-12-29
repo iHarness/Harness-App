@@ -3,6 +3,9 @@ import Foundation
 @main
 struct LibraryTests {
     static func main() throws {
+        precondition(DownloadPolicy.total("bytes 5-9/10",offset:5,previous:10) == 10)
+        precondition(DownloadPolicy.total("bytes 0-9/10",offset:5,previous:10) == nil)
+        precondition(DownloadPolicy.total("bytes 5-9/10",offset:5,previous:11) == nil)
         let record = try PropertyListSerialization.data(fromPropertyList:["UDID":"deviceA"],format:.binary,options:0)
         precondition(InstallationDevice.verified(pair:record,profile:["ProvisionedDevices":["deviceB","deviceA"]]) == "deviceA")
         precondition(InstallationDevice.verified(pair:record,profile:["ProvisionedDevices":["deviceB"]]).isEmpty)

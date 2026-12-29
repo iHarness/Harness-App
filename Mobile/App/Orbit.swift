@@ -32,6 +32,7 @@ struct Dashboard: View {
     @State private var connection = false
     @State private var renewal: SignedApp?
     @State private var installer = false
+    @State private var incoming: URL?
     @State private var spotify = false
     @State private var picker = false
     @State private var copying = false
@@ -71,8 +72,8 @@ struct Dashboard: View {
             .sheet(item:$renewal,onDismiss:reload) { item in
                 InstallView(renewal:item.id == "orbit" ? nil : item, batch:item.id == "orbit" ? [item] : []) { renewal = nil; Task { try? await Task.sleep(for:.milliseconds(450)); picker = true } }
             }
-            .sheet(isPresented: $installer, onDismiss: reload) {
-                InstallView { installer = false; Task { try? await Task.sleep(for: .milliseconds(450)); picker = true } }
+            .sheet(isPresented: $installer, onDismiss: { incoming = nil; reload() }) {
+                InstallView(incoming:incoming) { installer = false; Task { try? await Task.sleep(for: .milliseconds(450)); picker = true } }
             }
             .sheet(isPresented:$all,onDismiss:reload) {
                 InstallView(batch:apps) { all = false }
@@ -86,6 +87,19 @@ struct Dashboard: View {
             }
             .sheet(isPresented: $spotify, onDismiss: reload) {
                 InstallView(spotify:true) { spotify = false; Task { try? await Task.sleep(for:.milliseconds(450)); picker = true } }
+            }
+            .onOpenURL { url in
+                guard url.isFileURL, url.pathExtension.lowercased() == "ipa" else { return }
+                Task {
+                    do {
+                        let saved = try await Task.detached { try LocalFiles.save(url) }.value
+                        selectedTab = 0
+                        if help { help = false; try? await Task.sleep(for:.milliseconds(500)) }
+                        if installer || spotify || all || renewal != nil || connection {
+                            error = AppLanguage.choose("IPA сохранён. Открой «Добавить IPA».","IPA збережено. Відкрий «Додати IPA».","IPA saved. Open Add IPA.")
+                        } else { incoming = saved; installer = true }
+                    } catch { self.error = tr("Выбери файл с расширением .ipa.") }
+                }
             }
             .fileImporter(isPresented: $picker, allowedContentTypes: [.item]) { result in
                 switch result {

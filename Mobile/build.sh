@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
-swiftc Shared/L10n.swift Shared/Library.swift Tests/LibraryTests.swift -o "$build/library-tests"
+swiftc Shared/L10n.swift Shared/DownloadPolicy.swift Shared/Library.swift Tests/LibraryTests.swift -o "$build/library-tests"
 "$build/library-tests"
 bash Tests/storage-test.sh
 export IPHONEOS_DEPLOYMENT_TARGET=17.4

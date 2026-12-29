@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: "46"
-    MARKETING_VERSION: "4.3.1"
+    CURRENT_PROJECT_VERSION: "47"
+    MARKETING_VERSION: "4.4.0"
     CODE_SIGNING_ALLOWED: NO
     TARGETED_DEVICE_FAMILY: "1,2"
 targets:
@@ -26,8 +26,8 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Harness
-        CFBundleShortVersionString: "4.3.1"
-        CFBundleVersion: "46"
+        CFBundleShortVersionString: "4.4.0"
+        CFBundleVersion: "47"
         LSApplicationQueriesSchemes: [localdevvpn]
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [com.smokedevv.orbit.refresh]
@@ -35,6 +35,16 @@ targets:
         NSLocalNetworkUsageDescription: "Harness проверяет соединение с этим iPhone через локальный туннель."
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: iOS App Archive
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.apple.itunes.ipa, com.iharness.ipa]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.iharness.ipa
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [ipa]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         CFBundleURLTypes:
@@ -55,7 +65,7 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Harness
-        CFBundleShortVersionString: "4.3.1"
-        CFBundleVersion: "46"
+        CFBundleShortVersionString: "4.4.0"
+        CFBundleVersion: "47"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

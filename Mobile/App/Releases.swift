@@ -26,10 +26,22 @@ struct PhoneRelease: Decodable {
         return release
     }
     static func latest() async throws -> (PhoneRelease,Data) {
-        let url = URL(string:root+"latest/download/ios.json")!
-        let (data,response) = try await URLSession.shared.data(for:URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:15))
-        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 8192 else { throw URLError(.badServerResponse) }
-        return (try validate(data),data)
+        for attempt in 0...1 {
+            try Task.checkCancellation()
+            let url = URL(string:root+"latest/download/ios.json?check="+UUID().uuidString)!
+            do {
+                let (data,response) = try await URLSession.shared.data(for:URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:15))
+                guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 8192 else { throw URLError(.badServerResponse) }
+                let release = try validate(data)
+                let highest = max(current,UserDefaults.standard.integer(forKey:"highestVerifiedBuild"))
+                guard release.build >= highest else { throw URLError(.badServerResponse) }
+                UserDefaults.standard.set(release.build,forKey:"highestVerifiedBuild")
+                return (release,data)
+            } catch {
+                if attempt == 1 { throw error }
+            }
+        }
+        throw URLError(.badServerResponse)
     }
     func matches(_ url: URL) throws -> Bool {
         guard try url.resourceValues(forKeys:[.fileSizeKey]).fileSize == size else { return false }
@@ -40,7 +52,7 @@ struct PhoneRelease: Decodable {
         guard url.lastPathComponent == "Harness.seed",
               url.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL.path == base.standardizedFileURL.path,
               let data = try? Data(contentsOf:url.deletingLastPathComponent().appendingPathComponent("ios.json")),
-              let release = try? validate(data), release.build > current,
+              let release = try? validate(data), release.build > current, release.build >= UserDefaults.standard.integer(forKey:"highestVerifiedBuild"),
               url.path == release.file.path else { return false }
         return (try? release.matches(url)) == true
     }
