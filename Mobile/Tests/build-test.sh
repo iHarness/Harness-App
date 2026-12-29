@@ -15,12 +15,12 @@ cat > "$app/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>com.smokedevv.launchtest</string>
 <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>Icon60</string></array></dict></dict>
 <key>CFBundleName</key><string>OrbitTest</string>
-<key>CFBundleDisplayName</key><string>Orbit Test</string>
+<key>CFBundleDisplayName</key><string>Harness Test</string>
 <key>CFBundleExecutable</key><string>OrbitTest</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-<key>CFBundleShortVersionString</key><string>1.0</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>1.1</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
 <key>UIDeviceFamily</key><array><integer>1</integer></array>
 <key>LSRequiresIPhoneOS</key><true/>
@@ -31,3 +31,7 @@ PLIST
 plutil -lint "$app/Info.plist"
 (cd "$folder" && zip -qry OrbitTest.ipa Payload)
 cp "$folder/OrbitTest.ipa" .
+plutil -replace CFBundleShortVersionString -string 1.2 "$app/Info.plist"
+plutil -replace CFBundleVersion -string 4 "$app/Info.plist"
+(cd "$folder" && zip -qry HarnessTest.ipa Payload)
+cp "$folder/HarnessTest.ipa" .

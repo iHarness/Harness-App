@@ -56,17 +56,7 @@ struct Dashboard: View {
         TabView(selection:$selectedTab) {
             library.tabItem { Label(tr("Приложения"),systemImage:"square.grid.2x2.fill") }.tag(0)
             NavigationStack {
-                List {
-                    Section(tr("С iPhone")) {
-                        Button { installer = true } label: { Label(tr("Добавить IPA"),systemImage:"plus.circle.fill") }
-                        Text(tr("Выбери файл или вставь ссылку. Для установки включи VPN.")).foregroundStyle(.secondary)
-                    }
-                    Section(tr("Из интернета")) {
-                        Button { spotify = true } label: { Label("Spotify Reincarnated · 7.5.1",systemImage:"music.note") }
-                    }
-                    Button(tr("Как установить приложение")) { help = true }
-                    AuthorLink()
-                }.navigationTitle(tr("Каталог"))
+                CatalogView(apps:apps,spotify:$spotify,installer:$installer,help:$help)
             }.tabItem { Label(tr("Каталог"),systemImage:"square.stack.fill") }.tag(1)
             SettingsView(embedded:true).tabItem { Label(tr("Настройки"),systemImage:"gearshape.fill") }.tag(2)
         }.tint(.blue)

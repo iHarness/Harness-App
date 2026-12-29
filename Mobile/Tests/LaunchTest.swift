@@ -13,7 +13,7 @@ class LaunchTest: UIResponder, UIApplicationDelegate {
         stack.spacing = 16
         stack.translatesAutoresizingMaskIntoConstraints = false
         vc.view.addSubview(stack)
-        for (text,style) in [("Orbit Test",UIFont.TextStyle.largeTitle),("Приложение запущено",.headline),("iOS " + UIDevice.current.systemVersion,.body)] {
+        for (text,style) in [("Harness Test",UIFont.TextStyle.largeTitle),("Запуск успішний",.headline),("v" + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") + " · iOS " + UIDevice.current.systemVersion,.body)] {
             let label = UILabel()
             label.font = .preferredFont(forTextStyle:style)
             label.adjustsFontForContentSizeCategory = true

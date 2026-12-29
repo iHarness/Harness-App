@@ -29,7 +29,9 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: OrbitTest
-          path: Mobile/Tests/OrbitTest.ipa
+          path: |
+            Mobile/Tests/OrbitTest.ipa
+            Mobile/Tests/HarnessTest.ipa
       - run: ./Mobile/build.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
