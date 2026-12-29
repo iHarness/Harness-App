@@ -53,9 +53,10 @@ struct InstallView: View {
         lastError = 0
         Task {
             defer { busy = false; progressName = ""; resuming = false }
-            Renewals.begin(batch.filter { !done.contains($0.id) }.count)
+            let remaining = RenewalPlan.remaining(batch,completed:done)
+            Renewals.begin(remaining.count)
             var missing = [String]()
-            for item in RenewalPlan.ordered(batch) where !done.contains(item.id) {
+            for item in remaining {
                 guard Renewals.source(item) != nil else { missing.append(item.name); continue }
                 progressName = item.name
                 bridge.stage = -1

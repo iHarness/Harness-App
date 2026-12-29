@@ -92,6 +92,9 @@ enum RenewalPlan {
         let left = deadline.timeIntervalSince(now)
         return now.addingTimeInterval(left <= 0 ? 7200 : min(7200,max(60,left / 3)))
     }
+    static func remaining(_ items:[SignedApp], completed:Set<String>) -> [SignedApp] {
+        ordered(items.filter { !completed.contains($0.id) })
+    }
     static func pending(_ items:[SignedApp], now:Date, due:(SignedApp)->Date) -> [SignedApp] {
         ordered(items.filter { due($0) <= now })
     }

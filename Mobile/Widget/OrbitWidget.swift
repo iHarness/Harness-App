@@ -17,7 +17,7 @@ struct Provider: TimelineProvider {
             UserDefaults.standard.set(selection,forKey:AppLanguage.key)
         }
         let all = Library.load(Library.shared)
-        let next = all.first { $0.deadline > Date.now } ?? all.last ?? Library.orbit
+        let next = all.first ?? Library.orbit
         return Entry(date: .now, app: next, others:Array(all.filter { $0.id != next?.id }.prefix(3)))
     }
 
@@ -56,7 +56,7 @@ struct DeadlineCard: View {
     var body: some View {
             VStack(alignment: .leading, spacing: 7) {
                 Label("Harness", systemImage: "circle.circle.fill").foregroundStyle(.blue).font(.headline)
-                Link("@smokedevv",destination:URL(string:"https://github.com/smokedevv")!).font(.caption2).foregroundStyle(.blue)
+                if family == .systemLarge { Link("@smokedevv",destination:URL(string:"https://github.com/smokedevv")!).font(.caption2).foregroundStyle(.blue) }
                 Spacer()
                 if let app = entry.app {
                     Text(app.name).font(.subheadline.bold()).lineLimit(1)

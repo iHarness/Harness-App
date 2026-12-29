@@ -60,6 +60,9 @@ struct LibraryTests {
         precondition(RenewalPlan.ordered([own]+items).map(\.id) == ["new","old","orbit"])
         precondition(RenewalPlan.reminders(own,now:own.deadline.addingTimeInterval(-86400)).count == 1)
         precondition(RenewalPlan.next(deadline:own.deadline,now:Date(timeIntervalSince1970:0)).timeIntervalSince1970 == 127200)
+        let retryBatch = RenewalPlan.remaining([own]+items,completed:["new"])
+        precondition(retryBatch.map(\.id) == ["old","orbit"])
+        precondition(RenewalPlan.remaining(retryBatch,completed:["old","orbit"]).isEmpty)
         let tick = own.deadline
         precondition(RenewalPlan.next(deadline:tick.addingTimeInterval(365*86400),now:tick) == tick.addingTimeInterval(363*86400))
         precondition(RenewalPlan.next(deadline:tick,now:tick) == tick.addingTimeInterval(60))
