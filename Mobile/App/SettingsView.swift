@@ -146,7 +146,12 @@ struct SettingsView: View {
                         Button(tr("Проверить VPN")) { vpn = true }
                         Text((try? Vault.read(Vault.pairing)) == nil ? tr("Открой «Добавить IPA», чтобы связать iPhone с ПК.") : tr("Файл для связи с iPhone сохранён.")).foregroundStyle(.secondary)
                     }
-                    Section { ReportIssue() }
+                    Section {
+                        Link(destination:URL(string:"https://iharness.github.io/Harness-Website/support.html#"+AppLanguage.current)!) {
+                            Label(AppLanguage.choose("Поддержать Harness","Підтримати Harness","Support Harness"),systemImage:"heart")
+                        }
+                        ReportIssue()
+                    }
                     HiddenApps()
                     iconsSection
                 }

@@ -288,6 +288,8 @@
     "failed_download": "Failed to download update: {{error}}"
   },
   "harness": {
+    "support": "Support Harness",
+    "support_failed": "Could not open the support page.",
     "report_failed": "Could not open the report form.",
     "report": "Report a bug",
     "pairHelp": "On iPhone, open Add IPA → Receive from PC via USB. Enter the Harness code shown on that iPhone.",

@@ -1,6 +1,6 @@
 [package]
 name = "orbit"
-version = "4.4.0"
+version = "4.4.1"
 description = "User-friendly sideloader"
 authors = ["nab138"]
 edition = "2024"

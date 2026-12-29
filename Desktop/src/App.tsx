@@ -31,7 +31,7 @@ import { useTranslation } from "react-i18next";
 import { usePlatform } from "./PlatformContext";
 
 function App() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const [operationState, setOperationState] = useState<OperationState | null>(
     null,
@@ -332,6 +332,11 @@ function App() {
           </button>
         </div>
         <div className="header-actions">
+          <button type="button" className="toolbar-button"
+            onClick={() => openUrl("https://iharness.github.io/Harness-Website/support.html#" + encodeURIComponent(i18n.resolvedLanguage || "en"))
+              .catch(() => toast.error(t("harness.support_failed")))}>
+            <span aria-hidden="true">♡&nbsp;</span>{t("harness.support")}
+          </button>
           <ReportButton />
           <button className="toolbar-button" onClick={() => openUrl("https://github.com/smokedevv").catch(() => toast.error(t("app.open_github_failed")))}>@smokedevv</button>
           <button
