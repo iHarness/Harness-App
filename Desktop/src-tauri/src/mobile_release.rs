@@ -1,3 +1,5 @@
+#[path = "mobile_policy.rs"]
+mod policy;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ring::{digest, signature};
 use serde::Deserialize;
@@ -69,15 +71,24 @@ async fn resolve(folder: std::path::PathBuf) -> ResultOf<(String, bool)> {
     fs::create_dir_all(&folder)?;
     let meta = folder.join("ios.json");
     let cached = fs::read(&meta).ok().and_then(|bytes| verify(&bytes).ok());
-    let fresh = fetch(format!("{ROOT}/latest/download/ios.json"), 8192, 20).await;
-    let stale = fresh.is_err();
-    let release = match &fresh {
-        Ok(bytes) => verify(bytes)?,
-        Err(_) => cached.clone().ok_or("offline")?,
-    };
-    if cached.as_ref().is_some_and(|r| r.build > release.build) {
-        return Err("rollback".into());
+    // A release redirect can be stale even with Cache-Control: no-cache.
+    let previous = cached.as_ref().map(|r| r.build);
+    let mut selected = None;
+    for _ in 0..2 {
+        let url = format!("{ROOT}/latest/download/ios.json?check={}", uuid::Uuid::new_v4());
+        if let Ok(bytes) = fetch(url, 8192, 15).await {
+            let candidate = verify(&bytes)?;
+            if policy::accept(candidate.build, previous) {
+                selected = Some((candidate, Some(bytes)));
+                break;
+            }
+        }
     }
+    let (release, fresh) = match selected {
+        Some(pair) => pair,
+        None => (cached.clone().filter(|r| policy::accept(r.build, previous)).ok_or("offline")?, None),
+    };
+    let stale = fresh.is_none();
     let path = folder.join(format!("Harness-{}.ipa", release.ipa_sha256));
     if !fs::read(&path).is_ok_and(|v| matches(&release, &v)) {
         let data = fetch(
@@ -93,7 +104,7 @@ async fn resolve(folder: std::path::PathBuf) -> ResultOf<(String, bool)> {
         tmp.write_all(&data)?;
         tmp.persist(&path)?;
     }
-    if let Ok(bytes) = fresh {
+    if let Some(bytes) = fresh {
         let mut tmp = tempfile::NamedTempFile::new_in(&folder)?;
         tmp.write_all(&bytes)?;
         tmp.persist(meta)?;
