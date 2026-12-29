@@ -79,7 +79,7 @@ struct InstallView: View {
     @State private var link = ""
     @State private var request: Task<Void,Never>?
     private func downloadIPA() {
-        guard !busy, let url = URL(string:link.trimmingCharacters(in:.whitespacesAndNewlines)),
+        guard !busy, link.utf8.count < 4096, let url = URL(string:link.trimmingCharacters(in:.whitespacesAndNewlines)),
               url.scheme?.lowercased() == "https", url.host != nil, url.user == nil, url.password == nil else {
             problem = tr("Вставь прямую HTTPS-ссылку на IPA."); return
         }
@@ -89,7 +89,10 @@ struct InstallView: View {
             defer { busy = false; downloadStage = ""; request = nil; pending = DirectDownload.pending }
             do {
                 let transfer = DirectDownload(url) { n,size,rate in
-                    Task { @MainActor in bytes = n; total = size; speed = rate }
+                    Task { @MainActor in
+                        if n < 0 { downloadStage = tr("Проверяем сохранённый файл"); request = nil }
+                        else { bytes = n; total = size; speed = rate }
+                    }
                 }
                 file = try await transfer.run()
                 files = LocalFiles.list(); link = ""
@@ -209,7 +212,7 @@ struct InstallView: View {
         code = ""; bridge.appleError = 0; bridge.stage = -1
         Task {
             defer { busy = false; code = "" }
-            func failed(_ n:Int32) { lastError = n; problem = explain(n) }
+            @MainActor func failed(_ n:Int32) { lastError = n; problem = explain(n) }
             let root = URL.applicationSupportDirectory
             if let capacity = try? root.resourceValues(forKeys:[.volumeAvailableCapacityKey]).volumeAvailableCapacity {
                 let bytes = (try? file?.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0

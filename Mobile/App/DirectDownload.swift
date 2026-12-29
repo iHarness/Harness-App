@@ -95,6 +95,10 @@ final class DirectDownload: NSObject, URLSessionDataDelegate, @unchecked Sendabl
                 options.isExcludedFromBackup = true
                 try file.setResourceValues(options)
             }
+            let limit: Int64 = 6 << 30
+            guard (expected ?? 0) <= limit else { throw Failure.invalid }
+            if let expected, let space = try Self.part.resourceValues(forKeys:[.volumeAvailableCapacityKey]).volumeAvailableCapacity,
+               Int64(space) < expected * 2 - offset { throw CocoaError(.fileWriteOutOfSpace) }
             try Vault.write(Self.key,JSONEncoder().encode(Record(url:source,validator:validator,name:name,size:expected)))
             output = try FileHandle(forWritingTo:Self.part)
             try output?.seek(toOffset:UInt64(offset))
@@ -105,7 +109,7 @@ final class DirectDownload: NSObject, URLSessionDataDelegate, @unchecked Sendabl
     func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data) {
         guard failure == nil, let output else { return }
         do {
-            guard offset+received <= (expected ?? Int64.max)-Int64(data.count) else { throw Failure.invalid }
+            guard offset+received <= (expected ?? (6 << 30))-Int64(data.count) else { throw Failure.invalid }
             try output.write(contentsOf:data)
             received += Int64(data.count)
             if Date().timeIntervalSince(last) > 0.25 {
@@ -115,6 +119,7 @@ final class DirectDownload: NSObject, URLSessionDataDelegate, @unchecked Sendabl
         } catch { failure = error; dataTask.cancel() }
     }
     private func finish(_ filename:String) throws -> URL {
+        progress(-1,nil,0)
         guard orbit_validate_ipa(Self.part.path) == 1 else { Self.clear(); throw Failure.invalid }
         let saved = try LocalFiles.save(Self.part,asName:filename)
         Self.clear()
