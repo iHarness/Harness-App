@@ -1,6 +1,6 @@
 # Випуск Harness
 
-Код застосунків і збірки перебувають у приватному репозиторії. У публічному [Harness](https://github.com/iHarness/Harness-Website) зберігаються сайт, ліцензійні повідомлення та перевірені файли релізів. Не копіюй туди робочу папку, журнали або особисті дані.
+Код і сценарії збірки доступні в [Harness-App](https://github.com/iHarness/Harness-App). У [Harness-Website](https://github.com/iHarness/Harness-Website) зберігаються сайт, ліцензійні повідомлення та перевірені файли релізів. Не копіюй туди робочу папку, журнали або особисті дані.
 
 ## Оновлення
 
@@ -13,8 +13,8 @@
 
 1. Підвищ номер версії у Mobile/project.yml, Desktop/package.json, Cargo.toml, Cargo.lock, tauri.conf.json. Збільш номер збірки iPhone й віджета. Збережи ідентифікатори.
 2. Перевір Desktop командою bun test tests/updater.test.ts і bun run build. Запусти workflow build.yml. Запускай desktop.yml незалежно, коли змінився код ПК. Перевір, що обидва інсталятори не містять IPA.
-3. Поклади Harness.ipa, Harness-Linux-amd64.deb і Harness-Windows-x64.exe в окрему папку поза репозиторієм. З кореня приватного репозиторію запусти python3 -B scripts/sign_release.py /шлях/до/папки. Потрібні Bun із CLI проєкту, Python cryptography та GNOME Secret Service з початковими ключами. Нові ключі не будуть прийняті старими клієнтами. Приватні ключі зберігаються у системній зв’язці ключів автора. Не передавай ключі GitHub Pages.
-4. Створи чернетку релізу з тегом v і номером версії. Додай лише три інсталятори, обидва підписи .sig, Harness.seed, latest.json, ios.json і SHA256SUMS.txt. Звір хеші файлів з GitHub. Випусти як latest, перевір обидва маніфести за адресою releases/latest/download і онови номер на сайті.
+3. Поклади Harness.ipa, Harness-Linux-amd64.deb і Harness-Windows-x64.exe в окрему папку поза репозиторієм. З кореня Harness-App запусти python3 -B scripts/sign_release.py /шлях/до/папки. Потрібні Bun із CLI проєкту, Python cryptography та GNOME Secret Service з початковими ключами. Нові ключі не будуть прийняті старими клієнтами. Приватні ключі зберігаються у системній зв’язці ключів автора. Не передавай ключі GitHub Pages.
+4. У Harness-Website створи чернетку релізу з тегом v і номером версії. Додай лише три інсталятори, обидва підписи .sig, Harness.seed, latest.json, ios.json і SHA256SUMS.txt. Звір хеші файлів з GitHub. Випусти як latest, перевір обидва маніфести за адресою releases/latest/download і онови номер на сайті.
 
 ## Випуск лише для iPhone з версії 4.3
 
