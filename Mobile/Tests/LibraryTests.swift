@@ -1,0 +1,64 @@
+import Foundation
+
+@main
+struct LibraryTests {
+    static func main() throws {
+        let record = try PropertyListSerialization.data(fromPropertyList:["UDID":"deviceA"],format:.binary,options:0)
+        precondition(InstallationDevice.verified(pair:record,profile:["ProvisionedDevices":["deviceB","deviceA"]]) == "deviceA")
+        precondition(InstallationDevice.verified(pair:record,profile:["ProvisionedDevices":["deviceB"]]).isEmpty)
+        precondition(InstallationDevice.verified(pair:Data(),profile:[:]).isEmpty)
+        let suite = UUID().uuidString
+        let prefs = UserDefaults(suiteName:suite)!
+        defer { prefs.removePersistentDomain(forName:suite) }
+        let known = ["self","deleted","kept"]
+        prefs.set("ipa",forKey:"source.deleted")
+        prefs.set(Date(),forKey:"due.deleted")
+        precondition(!AppPresence.apply([known,[]],own:"self",defaults:prefs))
+        precondition(AppPresence.visible("deleted",defaults:prefs))
+        precondition(AppPresence.apply([known,["self","kept"]],own:"self",defaults:prefs))
+        precondition(!AppPresence.visible("deleted",defaults:prefs))
+        precondition(AppPresence.visible("kept",defaults:prefs))
+        precondition(prefs.string(forKey:"source.deleted") == "ipa" && prefs.object(forKey:"due.deleted") == nil)
+        AppPresence.remove("kept",manual:true,defaults:prefs)
+        precondition(AppPresence.apply([known,known],own:"self",defaults:prefs))
+        precondition(!AppPresence.visible("kept",defaults:prefs) && AppPresence.visible("deleted",defaults:prefs))
+        AppPresence.restored("kept",defaults:prefs)
+        precondition(AppPresence.visible("kept",defaults:prefs))
+        AppPresence.remove("orbit",manual:true,defaults:prefs)
+        precondition(AppPresence.visible("orbit",defaults:prefs))
+        let january = Date(timeIntervalSince1970: 432000)
+        precondition(DisplayDate.string(january,language:"uk-UA").contains("січня"))
+        precondition(DisplayDate.string(january,language:"ru-RU").contains("января"))
+        precondition(DisplayDate.string(january,language:"en-US").contains("January"))
+        precondition(AppLanguage.resolve("system",preferred:["uk-UA"]) == "uk")
+        precondition(AppLanguage.resolve("ru",preferred:["en"]) == "ru")
+        precondition(Remaining.display(604800,language:"en") == "7 days")
+        precondition(Remaining.display(345600,language:"uk") == "4 дні")
+        precondition(Remaining.display(12*86400,language:"uk") == "12 днів")
+        precondition(tr("Обновить",language:"uk") == "Оновити")
+        precondition(tr("Обновить",language:"en") == "Refresh")
+        let samples: [(TimeInterval, String)] = [
+            (604800, "7 дней"), (604630, "7 дней"), (345600, "4 дня"),
+            (86400.01, "2 дня"), (86400, "24:00:00"), (86399, "23:59:59"),
+            (1, "00:00:01"), (0, "Истёк"), (-1, "Истёк")
+        ]
+        for (input, expected) in samples {
+            precondition(Remaining.display(input,language:"ru") == expected, "Unexpected countdown at \(input)")
+        }
+        let bytes = Data("""
+        [{"id":"old","name":"Legacy","expiry":200},
+         {"id":"new","name":"Icon","expiry":100,"icon":"iVBORw0KGgo="}]
+        """.utf8)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try bytes.write(to: url)
+        let items = Library.load(url)
+        let own = SignedApp(id:"orbit",name:"Harness",expiry:300000)
+        precondition(RenewalPlan.ordered([own]+items).map(\.id) == ["new","old","orbit"])
+        precondition(RenewalPlan.reminders(own,now:own.deadline.addingTimeInterval(-86400)).count == 1)
+        precondition(RenewalPlan.next(deadline:own.deadline,now:Date(timeIntervalSince1970:0)).timeIntervalSince1970 == 127200)
+        precondition(items.count == 2 && items[0].id == "new" && items[1].icon == nil)
+        precondition(items[0].icon == Data([137,80,78,71,13,10,26,10]))
+        print("Countdown and icon decoding passed")
+    }
+}

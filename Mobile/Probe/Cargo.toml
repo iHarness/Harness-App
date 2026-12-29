@@ -1,0 +1,25 @@
+[package]
+name = "orbit_probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+boringtun = { version = "=0.7.1", default-features = false }
+socket2 = "0.6"
+getrandom = "0.2"
+isideload = { path = "../../Desktop/vendor/isideload", default-features=false, features=["install","tokio-mt"] }
+idevice = {version="=0.1.68",default-features=false,features=["ring","afc","installation_proxy","remote_pairing","tunnel_tcp_stack","tcp","rsd","xpc","misagent","springboardservices"]}
+tokio = {version="1",features=["rt-multi-thread","net","time","sync","macros"]}
+rustls = {version="0.23",default-features=false,features=["ring","std"]}
+plist = "1"
+zip = {version="9",default-features=false,features=["deflate"]}
+rootcause="0.13"
+futures="0.3"
+tempfile="3"
+
+serde_json="1"
+base64="0.22"
