@@ -14,9 +14,9 @@ struct PhoneRelease: Decodable {
     var folder: URL { Self.base.appendingPathComponent(sha256,isDirectory:true) }
     var file: URL { folder.appendingPathComponent("Harness.seed") }
 
-    static func validate(_ data: Data) throws -> PhoneRelease {
+    static func validate(_ data: Data, publicKey: Data? = Data(base64Encoded:PhoneRelease.key)) throws -> PhoneRelease {
         let envelope = try JSONDecoder().decode(Envelope.self,from:data)
-        guard let raw = Data(base64Encoded:key),
+        guard let raw = publicKey,
               try Curve25519.Signing.PublicKey(rawRepresentation:raw).isValidSignature(envelope.signature,for:envelope.message)
         else { throw URLError(.cannotDecodeContentData) }
         let release = try JSONDecoder().decode(Self.self,from:envelope.message)
@@ -25,7 +25,7 @@ struct PhoneRelease: Decodable {
               (1...134217728).contains(release.size) else { throw URLError(.badServerResponse) }
         return release
     }
-    static func latest() async throws -> (PhoneRelease,Data) {
+    @MainActor static func latest() async throws -> (PhoneRelease,Data) {
         for attempt in 0...1 {
             try Task.checkCancellation()
             let url = URL(string:root+"latest/download/ios.json?check="+UUID().uuidString)!
@@ -57,7 +57,18 @@ struct PhoneRelease: Decodable {
         return (try? release.matches(url)) == true
     }
     static func download() async throws -> URL? {
-        let (release,data) = try await latest()
+        let release: PhoneRelease
+        let data: Data
+        do { (release,data) = try await latest() }
+        catch let network as URLError where [.notConnectedToInternet,.networkConnectionLost,.timedOut,.cannotConnectToHost,.cannotFindHost].contains(network.code) {
+            // Only reuse a complete, signed, newer seed on a transport failure.
+            let folders = (try? FileManager.default.contentsOfDirectory(at:base,includingPropertiesForKeys:nil)) ?? []
+            for folder in folders {
+                let seed = folder.appendingPathComponent("Harness.seed")
+                if trusted(seed) { return seed }
+            }
+            throw network
+        }
         guard release.build > current else { return nil }
         if trusted(release.file) { return release.file }
         let url = URL(string:root+"download/v"+release.version+"/Harness.seed")!

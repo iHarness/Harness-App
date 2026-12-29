@@ -1091,6 +1091,7 @@ mod tests {
             zip.write_all(bytes).unwrap();
         }
         zip.finish().unwrap();
+        assert!(valid_download(&path).unwrap());
         let app = unpack(&path, dir.path()).unwrap();
         assert!(app.join("Test").exists());
         assert!(!app.join("Watch").exists());
@@ -1101,6 +1102,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let path = d.path().join("bad.ipa");
         fs::write(&path, b"PKfake").unwrap();
+        assert!(!valid_download(&path).unwrap_or(false));
         assert!(unpack(&path, d.path()).is_err())
     }
 }

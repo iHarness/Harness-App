@@ -56,13 +56,14 @@ final class DirectDownload: NSObject, URLSessionDataDelegate, @unchecked Sendabl
         let session = URLSession(configuration:config,delegate:self,delegateQueue:nil)
         defer { session.finishTasksAndInvalidate() }
         let task = session.dataTask(with:request)
+        // Set the continuation before cancellation can reach the delegate.
+        let cancellation = DownloadCancellation()
         return try await withTaskCancellationHandler(operation:{
             try await withCheckedThrowingContinuation { continuation in
                 result = continuation
-                task.resume()
-                if Task.isCancelled { task.cancel() }
+                cancellation.start(task)
             }
-        },onCancel:{ task.cancel() })
+        },onCancel:{ cancellation.cancel() })
     }
     func urlSession(_ session:URLSession, task:URLSessionTask, willPerformHTTPRedirection response:HTTPURLResponse,
                     newRequest request:URLRequest, completionHandler:@escaping (URLRequest?) -> Void) {
@@ -127,5 +128,25 @@ final class DirectDownload: NSObject, URLSessionDataDelegate, @unchecked Sendabl
             guard output != nil, received > 0, expected == nil || expected == offset+received else { throw Failure.invalid }
             result?.resume(returning:try finish(name))
         } catch { result?.resume(throwing:error) }
+    }
+}
+
+private final class DownloadCancellation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    private var task: URLSessionTask?
+    func start(_ task: URLSessionTask) {
+        lock.lock()
+        self.task = task
+        let stop = cancelled
+        lock.unlock()
+        if stop { task.cancel() } else { task.resume() }
+    }
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let active = task
+        lock.unlock()
+        active?.cancel()
     }
 }
