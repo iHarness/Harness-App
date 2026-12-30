@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var loaded = false
     @State private var selected: Certificate?
     @State private var vpn = false
+    @State private var setup = false
     @State private var icon = UIApplication.shared.alternateIconName ?? ""
     @AppStorage("selectedArt") private var art = ""
     private let choices = [("",tr("Обычная")),("Winter",tr("Новый год")),("Anime",tr("Аниме")),("Dark",tr("Ночная")),("Minimal",tr("Минимализм")),("Glass",tr("Стекло")),("Midnight",tr("Полночь")),("OLED","OLED")]
@@ -91,7 +92,7 @@ struct SettingsView: View {
                 return
             }
             if save {
-                do { try account.save(); saved = account.email; password = ""; message = tr("Аккаунт сохранён на этом iPhone.") }
+                do { try account.save(); FirstSetup.clearHint(after:account); saved = account.email; password = ""; message = tr("Аккаунт сохранён на этом iPhone.") }
                 catch { problem = tr("Не удалось сохранить вход. Разблокируй iPhone."); return }
             }
             loaded = true
@@ -110,6 +111,12 @@ struct SettingsView: View {
                     } else { problem = tr("Не удалось удалить сохранённый вход. Разблокируй телефон.") }
                 }
             } else {
+                if FirstSetup.available {
+                    Button(FirstSetup.title) { setup = true }
+                        .sheet(isPresented:$setup) {
+                            FirstSetup { _ in setup = false; email = FirstSetup.hint }
+                        }
+                }
                 Text(tr("Введи тот же аккаунт Apple, с которым установил Harness на ПК."))
                 TextField(tr("Почта или телефон"),text:$email).keyboardType(.emailAddress).textContentType(.username).autocorrectionDisabled().textInputAutocapitalization(.never)
                 SecureField(tr("Пароль Apple"),text:$password).textContentType(.password)
@@ -220,7 +227,7 @@ struct SettingsView: View {
             .onAppear {
                 if !busy {
                     saved = SavedAccount.load()?.email
-                    email = saved ?? ""
+                    email = saved ?? FirstSetup.hint
                     icon = UIApplication.shared.alternateIconName ?? ""
                 }
             }

@@ -119,19 +119,29 @@ enum Vault {
         guard FileManager.default.fileExists(atPath: response.path), let raw = try read("usb") else { return false }
         let msg = try Data(contentsOf: response)
         guard msg.count > 60, msg.count < 1048700 else { throw CocoaError(.fileReadCorruptFile) }
+        let data = try decrypt(msg, raw)
+        if signing {
+            guard let account = SavedAccount.load(), data.count > 32, data.count <= 8224,
+                  data.prefix(32) == Data(account.digest) else { throw CocoaError(.fileReadNoPermission) }
+            let der = Data(data.dropFirst(32))
+            try verifyKey(der)
+            try write(account.importID, der.base64EncodedData())
+        } else { try importPair(data) }
+        clearRequest()
+        return true
+    }
+    static func decrypt(_ msg: Data, _ raw: Data) throws -> Data {
         let privateKey = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: raw)
         let peer = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: msg.prefix(32))
         let secret = try privateKey.sharedSecretFromKeyAgreement(with: peer)
         let key = secret.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data("Orbit USB v1".utf8), sharedInfo: privateKey.publicKey.rawRepresentation, outputByteCount: 32)
         let box = try ChaChaPoly.SealedBox(combined: Data(msg.dropFirst(32)))
-        let data = try ChaChaPoly.open(box, using: key)
-        if signing {
-            guard let account = SavedAccount.load(), data.count > 32, data.count <= 8224,
-                  data.prefix(32) == Data(account.digest),
-                  let certs = Library.profile["DeveloperCertificates"] as? [Data],
+        return try ChaChaPoly.open(box, using: key)
+    }
+    static func verifyKey(_ der: Data) throws {
+            guard let certs = Library.profile["DeveloperCertificates"] as? [Data],
                   let binary = Bundle.main.executableURL.flatMap({ try? Data(contentsOf:$0,options:.mappedIfSafe) })
             else { throw CocoaError(.fileReadNoPermission) }
-            let der = Data(data.dropFirst(32))
             let valid = certs.contains { cert in
                 guard binary.range(of:cert) != nil else { return false }
                 return der.withUnsafeBytes { (k:UnsafeRawBufferPointer) in
@@ -142,10 +152,6 @@ enum Vault {
                 }
             }
             guard valid else { throw CocoaError(.fileReadNoPermission) }
-            try write(account.importID, der.base64EncodedData())
-        } else { try importPair(data) }
-        clearRequest()
-        return true
     }
     static func clearRequest() {
         _ = remove("usb")

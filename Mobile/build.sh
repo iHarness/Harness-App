@@ -5,6 +5,8 @@ build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 swiftc Shared/L10n.swift Shared/DownloadPolicy.swift Shared/Library.swift Tests/LibraryTests.swift -o "$build/library-tests"
 "$build/library-tests"
+swiftc Shared/SetupPacket.swift Tests/SetupTests.swift -o "$build/setup-tests"
+"$build/setup-tests"
 bash Tests/storage-test.sh
 swiftc Shared/L10n.swift Shared/Library.swift Shared/DownloadPolicy.swift App/Backup.swift Tests/BackupTests.swift -target "$(uname -m)-apple-macosx14.0" -o "$build/backup-tests"
 "$build/backup-tests"

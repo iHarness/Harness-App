@@ -44,6 +44,7 @@ struct Dashboard: View {
     @State private var refreshing = false
     @State private var hiding: SignedApp?
     @State private var help = false
+    @State private var setup = false
     @State private var connection = false
     @State private var renewal: SignedApp?
     @State private var installer = false
@@ -74,6 +75,13 @@ struct Dashboard: View {
             }
             WidgetCenter.shared.reloadAllTimelines()
         }
+            .sheet(isPresented:$setup) {
+                FirstSetup { proceed in
+                    seenGuide = true
+                    setup = false
+                    if proceed { selectedTab = 2 } else if !FirstSetup.hasPair { help = true }
+                }
+            }
             .sheet(item:$renewal,onDismiss:reload) { item in
                 InstallView(renewal:item.id == "orbit" ? nil : item, batch:item.id == "orbit" ? [item] : []) { renewal = nil; Task { try? await Task.sleep(for:.milliseconds(450)); picker = true } }
             }
@@ -196,13 +204,13 @@ struct Dashboard: View {
                 Button(tr("Отмена"),role:.cancel) {}
             } message: { app in Text(tr("Для ")+app.name+tr(" отключатся напоминания и автообновление. Приложение и файл IPA останутся на телефоне.")) }
             .refreshable { reload(); await refreshIcons() }
-            .onAppear { reload(); if !seenGuide { help = true }; restoreIcon() }
+            .onAppear { reload(); if !seenGuide { if FirstSetup.available { setup = true } else { help = true } }; restoreIcon() }
             .task(id: phase) {
                 if phase == .active { restoreIcon() }
-                if phase == .active && !installer && !all && renewal == nil && !spotify && !help {
+                if phase == .active && !installer && !all && renewal == nil && !spotify && !help && !setup {
                     reload()
                     try? await Task.sleep(for:.seconds(1))
-                    if !Task.isCancelled && !installer && !all && renewal == nil && !spotify { await refreshIcons(silent:true) }
+                    if !Task.isCancelled && !installer && !all && renewal == nil && !spotify && !setup { await refreshIcons(silent:true) }
                 }
                 while phase == .active && !Task.isCancelled {
                     reload()
