@@ -113,9 +113,6 @@ struct SettingsView: View {
             } else {
                 if FirstSetup.available {
                     Button(FirstSetup.title) { setup = true }
-                        .sheet(isPresented:$setup) {
-                            FirstSetup { _ in setup = false; email = FirstSetup.hint }
-                        }
                 }
                 Text(tr("Введи тот же аккаунт Apple, с которым установил Harness на ПК."))
                 TextField(tr("Почта или телефон"),text:$email).keyboardType(.emailAddress).textContentType(.username).autocorrectionDisabled().textInputAutocapitalization(.never)
@@ -234,6 +231,9 @@ struct SettingsView: View {
             .navigationTitle(tr("Настройки"))
             .toolbar { if !busy && !embedded { Button(tr("Готово")) { dismiss() } } }
             .interactiveDismissDisabled(busy)
+            .sheet(isPresented:$setup) {
+                FirstSetup { _ in setup = false; email = FirstSetup.hint }
+            }
             .sheet(isPresented:$vpn) { ConnectionView() }
             .alert(tr("Отключить сертификат?"),isPresented:Binding(get:{selected != nil},set:{ if !$0 {selected=nil} }),presenting:selected) { cert in
                 Button(tr("Отключить"),role:.destructive) {
