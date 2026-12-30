@@ -165,6 +165,13 @@ struct InstallView: View {
         default: return tr("Проверяем связь")
         }
     }
+    private var transferButton: some View {
+        Button(tr("Перенести подпись с ПК")) {
+            do { signing = true; usb = try Vault.requestPair(signing:true); problem = ""; imported = false }
+            catch { problem = explain(36) }
+        }
+    }
+
     private func explain(_ n: Int32) -> String {
         switch n {
         case 10,11,14: return tr("Нужно заново связать телефон с компьютером. ") + pairingType
@@ -194,7 +201,7 @@ struct InstallView: View {
         case 20: return tr("Этот файл не подходит. Выбери другой IPA. Чтобы продлить подпись Harness, нажми «Обновить» рядом с ним.")
         case 21,22,23,24,30,46: return tr("Проверь аккаунт Apple в настройках Harness. Он должен совпадать с тем, который использовали на ПК.")
         case 25: return tr("Не удалось подготовить приложение к установке. Попробуй другой IPA или установи через ПК.")
-        case 32: return tr("Apple не выдаёт ещё один сертификат. Оставь сертификат Harness включённым. Перенеси подпись с компьютера, с которого установлен Harness.")
+        case 32: return tr("Apple отклонила запрос на новый сертификат. Свободные App ID здесь не помогут. Если подпись ещё не перенесена, подключи iPhone к ПК, с которого установлен Harness. Используй тот же аккаунт Apple.")
         case 47: return tr("Не удалось получить подпись. Проверь интернет. Если Harness установлен с ПК, можно перенести его подпись.")
         case 48: return tr("Не удалось зарегистрировать приложение у Apple. Проверь список «ID застосунків» на ПК.")
         case 49: return tr("Не удалось настроить разрешения приложения. Попробуй версию без расширений или установи через ПК.")
@@ -448,6 +455,7 @@ struct InstallView: View {
                     if !problem.isEmpty {
                         Section {
                             Text(problem).foregroundStyle(.orange)
+                            if lastError == 32 && hasPair && account != nil && usb.isEmpty { transferButton }
                             ReportIssue(errorCode:Int32(lastError))
                             if [21,22,23,24,30,32,46].contains(lastError) {
                                 Button(lastError == 32 ? tr("Управлять сертификатами") : tr("Открыть настройки")) { settings = true }
@@ -477,10 +485,7 @@ struct InstallView: View {
                             } else if hasPair {
                                 if imported { Label(tr("Подпись сохранена. Теперь можно отключить кабель."),systemImage:"checkmark.circle").foregroundStyle(.blue) }
                                 if account != nil {
-                                    Button(tr("Перенести подпись с ПК")) {
-                                        do { signing = true; usb = try Vault.requestPair(signing:true); problem = ""; imported = false }
-                                        catch { problem = explain(36) }
-                                    }
+                                    if lastError != 32 { transferButton }
                                 }
                                 Button(tr("Проверить связь")) { run(nil) }
                                 DisclosureGroup(tr("Настроить заново")) { pairingButtons }

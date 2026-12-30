@@ -38,6 +38,14 @@ pub struct CertificateIdentity {
 }
 
 impl CertificateIdentity {
+    pub const PHONE_NAME: &'static str = "Harness iPhone";
+
+    // Imported keys can belong to a desktop certificate. The caller still
+    // checks team, expiration and the full public key before reuse.
+    pub fn accepts_machine(requested: &str, issuer: Option<&str>, has_id: bool) -> bool {
+        requested == Self::PHONE_NAME || (issuer == Some(requested) && has_id)
+    }
+
     pub fn matches_der(key: &[u8], cert: &[u8]) -> Result<bool, Report> {
         let private = RsaPrivateKey::from_pkcs8_der(key)?;
         let public = private.to_public_key().to_pkcs1_der()?;
@@ -268,8 +276,7 @@ impl CertificateIdentity {
             .iter()
             .filter(|c| {
                 c.cert_content.is_some()
-                    && (machine_name == "Orbit iPhone" ||
-                        (c.machine_name.as_deref() == Some(machine_name) && c.machine_id.is_some()))
+                    && Self::accepts_machine(machine_name, c.machine_name.as_deref(), c.machine_id.is_some())
                     && c.expiration_date.as_ref().is_none_or(|d| std::time::SystemTime::from(*d) > std::time::SystemTime::now())
             })
         {

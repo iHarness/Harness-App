@@ -691,7 +691,7 @@ async fn run(r: Request<'_>) -> ResultCode<()> {
         // Resolve a usable identity before spending mobile data. Keep the same
         // developer session throughout and never automatically revoke.
         isideload::sideload::cert_identity::CertificateIdentity::retrieve(
-            "Harness iPhone",
+            isideload::sideload::cert_identity::CertificateIdentity::PHONE_NAME,
             &email,
             &mut session,
             &team,
@@ -728,7 +728,7 @@ async fn run(r: Request<'_>) -> ResultCode<()> {
     let mut signer = SideloaderBuilder::<MaxCertsCallbackBox, ExtensionsBehaviorCallbackBox>::new(
         session, email,
     )
-    .machine_name("Harness iPhone".into())
+    .machine_name(isideload::sideload::cert_identity::CertificateIdentity::PHONE_NAME.into())
     .storage(Box::new(storage))
     .extensions_behavior(ExtensionsBehaviorSelection::Fixed(
         ExtensionsBehavior::ReuseMain,
@@ -963,6 +963,15 @@ pub unsafe extern "C" fn orbit_install(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn transferred_desktop_certificate_is_a_phone_candidate() {
+        use isideload::sideload::cert_identity::CertificateIdentity as Identity;
+        assert!(Identity::accepts_machine("Harness iPhone", Some("Harness"), true));
+        assert!(Identity::accepts_machine(Identity::PHONE_NAME, None, false));
+        assert!(!Identity::accepts_machine("Harness", Some("other"), true));
+        assert!(!Identity::accepts_machine("Harness", Some("Harness"), false));
+        assert!(Identity::accepts_machine("Harness", Some("Harness"), true));
+    }
     #[test]
     fn serialized_queue() {
         assert_eq!(
