@@ -1,3 +1,4 @@
+import {createPortal} from "react-dom";
 import { useEffect } from "react";
 import "./Modal.css";
 
@@ -36,7 +37,7 @@ export const Modal = ({
 
   return (
     <>
-      {isOpen && (
+      {isOpen && createPortal(
         <div
           className={`modal-container`}
           style={
@@ -61,7 +62,7 @@ export const Modal = ({
             <div className="modal-content">{children}</div>
           </div>
         </div>
-      )}
+      , document.body)}
     </>
   );
 };

@@ -121,19 +121,6 @@ export const Settings = ({
   return (
     <>
       <div className="settings-container">
-        <Dropdown
-          label={t("settings.anisette_server")}
-          labelId="anisette-label"
-          options={anisetteOptions}
-          value={anisetteServer}
-          onChange={setAnisetteServer}
-          allowCustom
-          defaultCustomValue="ani.yourserver.com"
-          customPlaceholder={t("settings.custom_anisette_placeholder")}
-          customLabel={t("settings.custom_anisette")}
-          customToggleLabel={t("settings.use_custom_anisette")}
-          presetToggleLabel={t("settings.back_preset_servers")}
-        />
         <div>
           <Dropdown
             label={t("app.language")}
@@ -164,6 +151,21 @@ export const Settings = ({
             />
           </p>
         </div>
+        <details className="expert"><summary>{t("harness.advanced")}</summary>
+        <div className="expert-body">
+        <Dropdown
+          label={t("settings.anisette_server")}
+          labelId="anisette-label"
+          options={anisetteOptions}
+          value={anisetteServer}
+          onChange={setAnisetteServer}
+          allowCustom
+          defaultCustomValue="ani.yourserver.com"
+          customPlaceholder={t("settings.custom_anisette_placeholder")}
+          customLabel={t("settings.custom_anisette")}
+          customToggleLabel={t("settings.use_custom_anisette")}
+          presetToggleLabel={t("settings.back_preset_servers")}
+        />
         <div className="settings-buttons">
           <button
             className="action-button danger"
@@ -291,6 +293,7 @@ export const Settings = ({
             {t("settings.dont_use_keyring_message")}
           </span>
         </div>
+        </div></details>
         {/* <div>
           <label className="settings-label">
             Allow App ID deletion:

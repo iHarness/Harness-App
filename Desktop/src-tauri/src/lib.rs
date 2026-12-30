@@ -88,6 +88,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            device_status, minimize_to_tray,
             ipa::check_ipa,
             library::sync_library,
             mobile_release::latest_mobile,
@@ -119,4 +120,44 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[tauri::command]
+async fn device_status() -> Result<Vec<u32>, ()> {
+    // Query the actual Apple device service. An empty list is a healthy service.
+    let mut mux = device::get_usbmuxd().await.map_err(|_| ())?;
+    let mut ids: Vec<_> = mux.get_devices().await.map_err(|_| ())?
+        .into_iter().map(|device| device.device_id).collect();
+    ids.sort_unstable();
+    Ok(ids)
+}
+
+#[tauri::command]
+fn minimize_to_tray(app: tauri::AppHandle, window: tauri::WebviewWindow, language: String) -> Result<(), String> {
+    use tauri::{menu::{Menu, MenuItem}, tray::TrayIconBuilder};
+    if app.tray_by_id("harness").is_none() {
+        let label = match language.as_str() {
+            "uk" => "Відкрити Harness",
+            "ru" => "Открыть Harness",
+            _ => "Open Harness",
+        };
+        let open = MenuItem::with_id(&app, "show", label, true, None::<&str>).map_err(|e| e.to_string())?;
+        let menu = Menu::with_items(&app, &[&open]).map_err(|e| e.to_string())?;
+        TrayIconBuilder::with_id("harness")
+            .icon(app.default_window_icon().ok_or("icon")?.clone())
+            .tooltip("Harness")
+            .menu(&menu)
+            .on_menu_event(|app, event| {
+                if event.id().as_ref() == "show" {
+                    if let Some(main) = app.get_webview_window("main") {
+                        let _ = main.show();
+                        let _ = main.unminimize();
+                        let _ = main.set_focus();
+                    }
+                }
+            }).build(&app).map_err(|e| e.to_string())?;
+    }
+    // Keep a taskbar entry on Linux for shells without an indicator host.
+    if cfg!(target_os = "linux") { window.minimize() } else { window.hide() }
+        .map_err(|e| e.to_string())
 }

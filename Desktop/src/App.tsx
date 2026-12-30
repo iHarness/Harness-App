@@ -1,3 +1,7 @@
+import { LuHouse, LuPackageOpen, LuSettings, LuSlidersHorizontal, LuCircleHelp, LuPanelBottomClose, LuRefreshCw, LuArrowDown, LuCheck, LuChevronDown, LuFileUp } from "react-icons/lu";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { singleIPA,nextStep } from "./workspace";
+import "./Shell.css";
 import {waitForSetup, type SetupState} from "./firstSetup";
 import { ReportButton } from "./components/ReportButton";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -330,65 +334,131 @@ function App() {
     return () => window.removeEventListener("keydown", handler);
   }, [platform, ensureSelectedDevice, ensuredLoggedIn]);
 
+  const [page,setPage] = useState("home");
+  const [expanded,setExpanded] = useState<number|null>(null);
+  const [drag,setDrag] = useState(false);
+  const [ipa,setIpa] = useState<string|null>(null);
+  const step = nextStep(!!selectedDevice,!!loggedInAs);
+  const finished = setup==="done";
+  const active = expanded ?? (finished ? -1 : step);
+  const blocked = !!operationState || syncing || updating || fetchingMobile || setup==="waiting";
+  useEffect(()=>{setExpanded(null)},[step,setup]);
+  const acceptFiles = useCallback((paths:string[])=>{
+    const path = singleIPA(paths);
+    if (!path) { toast.error(t("v5.invalid")); return; }
+    setIpa(path); setPage("ipa");
+  },[t]);
+  useEffect(()=>{
+    let gone=false;
+    const sub = getCurrentWebview().onDragDropEvent(({payload})=>{
+      if (gone) return;
+      setDrag(payload.type==="enter" || payload.type==="over");
+      if(payload.type==="drop" && !occupied.current && !inProgress.current) acceptFiles(payload.paths);
+    });
+    return ()=>{gone=true;void sub.then(stop=>stop()).catch(()=>{});};
+  },[acceptFiles]);
+  async function installFile(path:string) {
+    if (blocked || !ensuredLoggedIn() || !ensureSelectedDevice()) return;
+    try {
+      const watch = await invoke<boolean>("check_ipa", { path });
+      const phoneOnly = watch && await ask(t("harness.watch"),
+        {title:"Apple Watch", okLabel:t("harness.phoneOnly"),cancelLabel:t("harness.keep")});
+      await startOperation(sideloadOperation, {appPath:path,phoneOnly});
+      setIpa(null);
+      await refreshLibrary(false);
+    } catch(error) {if(typeof error==="string") toast.error(error)}
+  }
+  const pages = [
+    ["home",LuHouse],["ipa",LuPackageOpen],["tools",LuSlidersHorizontal],
+    ["preferences",LuSettings],["help",LuCircleHelp]
+  ] as const;
+  const titles = ["phone","account","install"];
+  const rows = [
+    <Device selectedDevice={selectedDevice} setSelectedDevice={setSelectedDevice} paused={blocked}
+        registerRefresh={(fn)=>{refreshDevicesRef.current=fn??null}} />,
+    <AppleID loggedInAs={loggedInAs} setLoggedInAs={setLoggedInAs} noKeyringAvailable={noKeyringAvailable}/>,
+    <div>
+      {!finished && setup!=="waiting" && <button className="install-orbit" disabled={blocked || step<2}
+        onClick={()=>void installOrbit()}>{t(fetchingMobile?"harness.fetchingMobile":"harness.install")}</button>}
+      {usbReady && <div className="first-setup">
+                <span role="status">{t("harness.setup."+setup)}</span>
+                {setup !== "done" && <button onClick={()=>setSetup(setup === "waiting" ? "cancelled" : "waiting")}
+                  disabled={syncing || !!operationState || fetchingMobile}>
+                  {t(setup === "waiting" ? "harness.setup.later" : "harness.setup.start")}
+                </button>}
+              </div>}
+    </div>
+  ];
   return (
-    <main className="workspace" inert={updating}>
-      <header className="workspace-header">
-        <div className="header-left">
-          <div className="title-block">
-            <img src={logo} alt={t("app.logo_alt")} className="logo" />
-            <div>
-              <h1 className="title">Harness</h1>
-              <p className="subtitle">{t("subtitle")}</p>
-            </div>
+    <main className="workspace shell" inert={updating}>
+      <aside className="rail">
+        <div className="brand"><img src={logo} alt="" />Harness</div>
+        <nav>{pages.map(([key,Icon])=><button key={key} aria-current={page===key?"page":undefined}
+          onClick={()=>setPage(key)}><Icon aria-hidden/>{t("v5."+key)}</button>)}</nav>
+        <div className="rail-bottom">
+          <button disabled={blocked} onClick={()=>invoke("minimize_to_tray",{language:i18n.language.slice(0,2)}).catch(()=>toast.error(t("v5.trayError")))}><LuPanelBottomClose/>{t("v5.tray")}</button>
+          <button disabled={blocked} onClick={()=>checkVersion(true)} title={t("harness.check")}><LuRefreshCw/>{t("version")} {version}</button>
+        </div>
+      </aside>
+      <div className="surface">
+        <div className="v5-top">
+          <strong>Harness　/　{t("v5."+page)}</strong>
+          <button className="phone-link" onClick={()=>{setPage("home");setExpanded(0)}}>
+            <i className={selectedDevice?"lit":""}/>{selectedDevice?.name || t("v5.noPhone")}
+          </button>
+        </div>
+        <section hidden={page!=="home"}>
+          <div className="welcome">
+            <div><h1>{t(finished?"v5.done":"v5.welcome")}</h1>
+              <p>{t(finished?"harness.setup.done":"v5.intro")}</p></div>
+            <div className="drawing" aria-hidden><div className="orbit-line"/><div className="phone-art"><img src={logo} alt=""/></div>
+              <div className="badge">{finished?<LuCheck/>:<LuArrowDown/>}</div></div>
           </div>
-          <button className="version-pill" disabled={updating || !!operationState || syncing} onClick={()=>checkVersion(true)} title={t("harness.check")}>
-            {updating ? t("harness.updating") : t("version")+" "+version+" ↻"}
-          </button>
-        </div>
-        <div className="header-actions">
-          <button type="button" className="toolbar-button"
-            onClick={() => openUrl("https://iharness.github.io/Harness-Website/support.html#" + encodeURIComponent(i18n.resolvedLanguage || "en"))
-              .catch(() => toast.error(t("harness.support_failed")))}>
-            <span aria-hidden="true">♡&nbsp;</span>{t("harness.support")}
-          </button>
-          <ReportButton />
-          <button className="toolbar-button" onClick={() => openUrl("https://github.com/smokedevv").catch(() => toast.error(t("app.open_github_failed")))}>@smokedevv</button>
-          <button
-            className="toolbar-button"
-            onClick={async () => {
-              try {
-                await openUrl("https://github.com/iHarness/Harness-Website");
-              } catch (error) {
-                console.error("Failed to open GitHub link", error);
-                toast.error(t("app.open_github_failed"));
-              }
-            }}
-          >
-            {t("app.github")}
-          </button>
-        </div>
-      </header>
-      <div className="workspace-body">
-        <aside className="workspace-sidebar">
-          <section className="workspace-section">
-            <div className="section-header">
-              <p className="section-label">{t("app.section_account")}</p>
-              {/* here to ensure spacing and stuff is correct */}
-              <span className="section-hint placeholder" aria-hidden="true">
-                Placeholder
-              </span>
+          {rows.map((row,i)=>{
+            const done=i<step || (i===2 && finished);
+            const open=active===i;
+            return <div key={i} className={"stepbox "+(open?"is-open ":"")+(done?"passed":"")}>
+              <button className="step-title" aria-expanded={open} aria-controls={"step"+i}
+                onClick={()=>setExpanded(open?-1:i)}>
+                <span className="num">{done?<LuCheck/>:i+1}</span>
+                <span>{t("v5."+titles[i])}</span>
+                {done && <small>{i===0?selectedDevice?.name:i===1?loggedInAs:t("v5.done")}</small>}
+                <LuChevronDown/>
+              </button>
+              <div id={"step"+i} hidden={!open} className="step-body">
+                {i===2 && step<2 && <p>{t(step===0?"harness.usb":"harness.login")}</p>}
+                {row}
+              </div>
             </div>
-            <GlassCard className="panel">
-              <AppleID
-                loggedInAs={loggedInAs}
-                setLoggedInAs={setLoggedInAs}
-                noKeyringAvailable={noKeyringAvailable}
-              />
-            </GlassCard>
-          </section>
-          <section className="workspace-section">
-            <p className="section-label">{t("app.section_management")}</p>
-            <div className="workspace-list">
+          })}
+          {finished && <button className="install-orbit" onClick={()=>setPage("ipa")}>{t("app.import_ipa")}</button>}
+        </section>
+        <section hidden={page!=="ipa"}>
+          <h1>{t("v5.ipa")}</h1>
+          <div className="dropzone">
+            <LuFileUp size={38}/>
+            <h2>{ipa?ipa.split(/[\\/]/).pop():t("v5.drop")}</h2>
+            <button disabled={blocked} onClick={async()=>{
+              const path=await openFileDialog({multiple:false,filters:[{name:t("app.ipa_files"),extensions:["ipa"]}]});
+              if(path) acceptFiles([path]);
+            }}>{t("app.import_ipa")}</button>
+            {ipa && (step<2?<button onClick={()=>setPage("home")}>{t(step===0?"harness.usb":"harness.login")}</button>:
+            <button className="install-orbit" disabled={blocked} onClick={()=>installFile(ipa)}>{t("harness.installFile")} · {selectedDevice?.name}</button>)}
+          </div>
+          <button className="phone-sync" disabled={syncing || !selectedDevice}
+                onClick={() => refreshLibrary()}>{syncing ? t("harness.sync") : t("harness.phone")}</button>
+              {phoneFiles.length > 0 && <div className="phone-list">
+                <p>{t("harness.queue")}</p>
+                {phoneFiles.map(file => <div className="phone-item" key={file}>
+                  <span>{/^Orbit-[a-f0-9]{64}\.ipa$/.test(file) ? t("harness.source") + file.slice(6, 14) : file}</span>
+                  <button disabled={!loggedInAs || syncing || !!operationState}
+                    onClick={() => installFromPhone(file)}>{t("harness.installFile")}</button>
+                </div>)}
+              </div>}
+        </section>
+        <section hidden={page!=="tools"}>
+          <h1>{t("v5.tools")}</h1>
+          <div className="workspace-list">
               <button
                 className="workspace-list-item"
                 onClick={() => {
@@ -433,73 +503,7 @@ function App() {
                 </span>
               </button>
             </div>
-          </section>
-        </aside>
-        <section className="workspace-content">
-          <section className="workspace-section">
-            <div className="section-header">
-              <p className="section-label">{t("app.devices")}</p>
-              <span className="section-hint">
-                {selectedDevice
-                  ? t("app.active_device", {
-                      name: `${selectedDevice.name} (${selectedDevice.version})`,
-                    })
-                  : t("app.select_device")}
-              </span>
-            </div>
-            <GlassCard className="panel">
-              <Device
-                selectedDevice={selectedDevice}
-                setSelectedDevice={setSelectedDevice}
-                registerRefresh={(fn) => {
-                  refreshDevicesRef.current = fn ?? null;
-                }}
-              />
-            </GlassCard>
-          </section>
-          <section className="workspace-section">
-            <div className="section-header">
-              <p className="section-label">{t("app.installers")}</p>
-              <span className="section-hint">{!loggedInAs ? t("harness.login") : !selectedDevice ? t("harness.usb") : t("harness.canInstall")}</span>
-            </div>
-            <GlassCard className="panel">
-              <div className="action-row single-row">
-                <button className="install-orbit" disabled={setup === "waiting" || fetchingMobile || !loggedInAs || !selectedDevice}
-                  onClick={()=>void installOrbit()}>{t(fetchingMobile ? "harness.fetchingMobile" : "harness.install")}</button>
-                <button
-                  onClick={async () => {
-                    if (!ensuredLoggedIn() || !ensureSelectedDevice()) return;
-                    let path = await openFileDialog({
-                      multiple: false,
-                      filters: [
-                        { name: t("app.ipa_files"), extensions: ["ipa"] },
-                      ],
-                    });
-                    if (!path) return;
-                    try {
-                      const watch = await invoke<boolean>("check_ipa", { path });
-                      const phoneOnly = watch && await ask(
-                        t("harness.watch"),
-                        { title: "Apple Watch", okLabel: t("harness.phoneOnly"), cancelLabel: t("harness.keep") },
-                      );
-                      await startOperation(sideloadOperation, { appPath: path, phoneOnly });
-                      await refreshLibrary(false);
-                    } catch (error) {
-                      if (typeof error === "string") toast.error(error);
-                    }
-                  }}
-                >
-                  {t("app.import_ipa")}
-                </button>
-              </div>
-              {usbReady && <div className="first-setup">
-                <span role="status">{t("harness.setup."+setup)}</span>
-                {setup !== "done" && <button onClick={()=>setSetup(setup === "waiting" ? "cancelled" : "waiting")}
-                  disabled={syncing || !!operationState || fetchingMobile}>
-                  {t(setup === "waiting" ? "harness.setup.later" : "harness.setup.start")}
-                </button>}
-              </div>}
-              <details className="usb-setup">
+          <details className="usb-setup">
                 <summary>{t("harness.pair")}</summary>
                 <label><input type="checkbox" checked={signingTransfer} disabled={syncing}
                   onChange={e => { setSigningTransfer(e.target.checked); setPairCode(""); }} /> {t("harness.transfer")}</label>
@@ -521,45 +525,59 @@ function App() {
                     }}>{signingTransfer ? t("harness.sendKey") : t("harness.send")}</button>
                 </div>
               </details>
-              <button className="phone-sync" disabled={syncing || !selectedDevice}
-                onClick={() => refreshLibrary()}>{syncing ? t("harness.sync") : t("harness.phone")}</button>
-              {phoneFiles.length > 0 && <div className="phone-list">
-                <p>{t("harness.queue")}</p>
-                {phoneFiles.map(file => <div className="phone-item" key={file}>
-                  <span>{/^Orbit-[a-f0-9]{64}\.ipa$/.test(file) ? t("harness.source") + file.slice(6, 14) : file}</span>
-                  <button disabled={!loggedInAs || syncing || !!operationState}
-                    onClick={() => installFromPhone(file)}>{t("harness.installFile")}</button>
-                </div>)}
-              </div>}
-              <label className="renewal">
+        </section>
+        <section hidden={page!=="preferences"}>
+          <h1>{t("v5.preferences")}</h1>
+          <GlassCard className="panel">
+            <label className="renewal">
                 <input type="checkbox" checked={autoRenew} onChange={(event) => {
                   setAutoRenew(event.target.checked);
                   localStorage.setItem("orbitAuto", event.target.checked ? "yes" : "no");
                 }} />
                 {t("harness.renew")}
               </label>
-            </GlassCard>
-          </section>
-          <section className="workspace-section">
-            <details><summary>{t("harness.advanced")}</summary>
-            <GlassCard className="panel settings-panel">
-              <Settings
+            <Settings
                 ensureSelectedDevice={ensureSelectedDevice}
                 setSelectedDevice={setSelectedDevice}
                 platform={platform}
                 shortcutLabel={shortcutLabel}
                 checkKeyring={checkKeyring}
               />
-            </GlassCard>
-            </details>
-          </section>
-          {operationState && (
+          </GlassCard>
+        </section>
+        <section hidden={page!=="help"}>
+          <h1>{t("v5.help")}</h1>
+          <div className="support-links">
+            <button onClick={()=>openUrl("https://iharness.github.io/Harness-Website/")}>Harness ↗</button>
+            <button type="button" className="toolbar-button"
+            onClick={() => openUrl("https://iharness.github.io/Harness-Website/support.html#" + encodeURIComponent(i18n.resolvedLanguage || "en"))
+              .catch(() => toast.error(t("harness.support_failed")))}>
+            <span aria-hidden="true">♡&nbsp;</span>{t("harness.support")}
+          </button>
+          <ReportButton />
+          <button className="toolbar-button" onClick={() => openUrl("https://github.com/smokedevv").catch(() => toast.error(t("app.open_github_failed")))}>@smokedevv</button>
+          <button
+            className="toolbar-button"
+            onClick={async () => {
+              try {
+                await openUrl("https://github.com/iHarness/Harness-Website");
+              } catch (error) {
+                console.error("Failed to open GitHub link", error);
+                toast.error(t("app.open_github_failed"));
+              }
+            }}
+          >
+            {t("app.github")}
+          </button>
+          </div>
+        </section>
+        {drag && <div className="drag-cover"><LuFileUp size={40}/>{t("v5.drop")}</div>}
+        {operationState && (
             <OperationView
               operationState={operationState}
               closeMenu={() => setOperationState(null)}
             />
           )}
-        </section>
       </div>
       <Modal
         isOpen={openModal === "certificates"}

@@ -1,3 +1,5 @@
+import {deviceChanged} from "./workspace";
+import {usePlatform} from "./PlatformContext";
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./Device.css";
 import { invoke } from "@tauri-apps/api/core";
@@ -19,12 +21,16 @@ export const Device = ({
   selectedDevice,
   setSelectedDevice,
   registerRefresh,
+  paused,
 }: {
   selectedDevice: DeviceInfo | null;
   setSelectedDevice: (device: DeviceInfo | null) => void;
+  paused:boolean;
   registerRefresh?: (fn?: () => void) => void;
 }) => {
   const { t } = useTranslation();
+  const {platform}=usePlatform();
+  const [health,setHealth]=useState<"checking"|"online"|"offline">("checking");
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [waitingToPair, setWaitingToPair] = useState<DeviceInfo | null>(null);
   const [showPairingModal, setShowPairingModal] = useState(false);
@@ -63,6 +69,7 @@ export const Device = ({
         }, 100);
       }
 
+      setSelectedDevice(null);
       invoke("set_selected_device", { device })
         .then(() => {
           if (pairingRequestId.current !== requestId) {
@@ -90,7 +97,7 @@ export const Device = ({
     [clearPairingModalTimer, setSelectedDevice, t],
   );
 
-  const loadDevices = useCallback(async () => {
+  const loadDevices = useCallback(async (silent = false) => {
     if (listingDevices.current) return;
     const promise = new Promise<number>(async (resolve, reject) => {
       listingDevices.current = true;
@@ -109,36 +116,16 @@ export const Device = ({
         }
 
         setDevices(devices);
-        if (selectedDevice) {
-          const stillAvailable = devices.find(
-            (d) => d.id === selectedDevice.id,
-          );
-          if (!stillAvailable) {
-            selectDevice(null);
-          }
-        }
-        if (devices.length === 1) {
-          selectDevice(devices[0]);
-        } else if (devices.length > 1) {
-          const devicesWithPairing = await Promise.all(
-            devices.map(async (device) => {
-              const hasPairing = await invoke<boolean>("has_stored_rppairing", {
-                device,
-              });
-              return hasPairing ? device : null;
-            }),
-          )
-            .catch(() => [])
-            .then((results) =>
-              results.filter((d): d is DeviceInfo => d !== null),
-            );
-          if (devicesWithPairing.length > 0) {
-            selectDevice(devicesWithPairing[0]);
-          }
+        setHealth("online");
+        const retained = devices.some(d=>d.id === selectedDevice?.id && d.udid === selectedDevice.udid);
+        if (!retained) {
+          if (selectedDevice) selectDevice(null);
+          else if (devices.length === 1) selectDevice(devices[0]);
         }
         listingDevices.current = false;
         resolve(devices.length);
       } catch (e) {
+        setHealth("offline");
         setDevices([]);
         selectDevice(null);
         listingDevices.current = false;
@@ -146,6 +133,7 @@ export const Device = ({
       }
     });
 
+    if (silent) { await promise.catch(()=>{}); return; }
     toast.promise(promise, {
       loading: t("device.loading_devices"),
       success: (count) => {
@@ -156,10 +144,28 @@ export const Device = ({
       },
       error: (e) => err(t("device.unable_load_devices_prefix"), e),
     });
-  }, [setDevices, selectDevice, t]);
+  }, [selectedDevice, setDevices, selectDevice, t]);
+  const initial = useRef(false);
   useEffect(() => {
-    loadDevices();
-  }, [loadDevices]);
+    if (!initial.current) { initial.current = true; void loadDevices(true); }
+    if (paused || waitingToPair) return;
+    let stopped=false, running=false;
+    const timer = window.setInterval(async()=>{
+      if (running || listingDevices.current || document.hidden) return;
+      running=true;
+      try {
+        const ids = await invoke<number[]>("device_status");
+        if (!stopped && (health==="offline" || deviceChanged(ids,devices))) await loadDevices(true);
+      } catch {
+        if (!stopped) {
+          setHealth("offline");
+          if (selectedDevice) selectDevice(null);
+          setDevices([]);
+        }
+      } finally {running=false}
+    },4000);
+    return ()=>{ stopped=true; window.clearInterval(timer); };
+  }, [loadDevices,devices,health,paused,waitingToPair,selectDevice,selectedDevice]);
 
   useEffect(() => {
     registerRefresh?.(loadDevices);
@@ -199,9 +205,11 @@ export const Device = ({
           </button>
         </div>
       </Modal>
-      <h2 style={{ marginTop: 0 }}>{t("device.title")}</h2>
+      <div className={"driver-state "+health} role="status">
+        <i/>{t("v5."+ (health === "offline" ? (platform==="windows"?"driverWin":"driverLinux") : health))}
+      </div>
       <div className="credentials-container">
-        {devices.length === 0 && (
+        {devices.length === 0 && health === "online" && (
           <div>{t("device.no_devices_found_period")}</div>
         )}
         {devices.map((device) => {
@@ -216,7 +224,7 @@ export const Device = ({
               <div className="device-meta">
                 <span className="device-name">{device.name}</span>
                 <span className="device-connection">
-                  {device.connectionType}
+                  {device.connectionType} · iOS {device.version}
                 </span>
               </div>
               {isActive && (
@@ -227,7 +235,7 @@ export const Device = ({
             </button>
           );
         })}
-        <button disabled={waitingToPair !== null} onClick={loadDevices}>
+        <button disabled={waitingToPair !== null} onClick={()=>void loadDevices()}>
           {t("common.refresh")}
         </button>
       </div>

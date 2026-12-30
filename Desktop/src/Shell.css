@@ -1,0 +1,87 @@
+.workspace.shell {
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  --glass-surface:#181e2b; --glass-surface-alt:#202738; --glass-border:#ffffff16;
+  --text-muted:#abb6cd; --accent-primary:#70b7ff;
+  display:grid; grid-template-columns:230px minmax(0,1fr); min-height:100vh;
+  background:radial-gradient(ellipse at 72% 0%,#172342,transparent 62%),#0d1018;
+  color:#f6f8ff; font-size:15px;
+}
+.shell [hidden]{display:none!important}
+.shell .rail{position:sticky;top:0;height:100vh;overflow:auto;display:flex;flex-direction:column;background:#161b28cc;backdrop-filter:blur(25px);border-right:1px solid var(--glass-border);padding:28px 15px 18px;gap:36px}
+.brand{display:flex;align-items:center;gap:12px;padding-inline:12px;font-size:23px;font-weight:730;letter-spacing:-.7px}
+.brand img{width:39px;border-radius:11px}
+.rail nav,.rail-bottom,.support-links,.expert-body{display:grid;gap:6px}
+.rail-bottom{margin-top:auto;border-top:1px solid var(--glass-border);padding-top:14px}
+.shell .rail button,.shell .phone-link,.shell .step-title{display:flex;align-items:center;text-align:left;gap:12px;padding:13px 15px;background:transparent;color:#c2cade;border:1px solid transparent;font-size:15px;font-weight:500;letter-spacing:0}
+.shell .rail-bottom button{font-size:13px;color:var(--text-muted)}
+.rail svg,.step-title svg{font-size:20px;flex:none}
+.shell .rail button:hover,.shell .step-title:hover{background:#ffffff09;border-color:transparent}
+.shell .rail button[aria-current]{background:#377dff31;color:#a2cdff;border-color:#87c7ff14;font-weight:650}
+.surface{width:100%;max-width:1020px;padding:24px clamp(24px,4vw,60px) 48px;margin:0 auto;min-width:0}
+.v5-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:25px;color:#cbd3e7;gap:10px}
+.shell .phone-link{background:#ffffff08;border-color:var(--glass-border);padding:8px 15px;font-size:13px;border-radius:30px;max-width:60%;overflow-wrap:anywhere}
+.driver-state{display:flex;gap:9px;align-items:center;font-size:13px;color:var(--text-muted);margin-bottom:10px}
+.phone-link i,.driver-state i{width:8px;height:8px;border-radius:50%;background:#909db7;flex:none}
+.phone-link i.lit,.driver-state.online i{background:#5ae0ae;box-shadow:0 0 10px #5ae0ae55}
+.driver-state.offline i{background:#ffba58}
+.shell h1{font-size:clamp(26px,3.2vw,36px);letter-spacing:-.04em;line-height:1.13;margin:0 0 20px}
+.welcome{position:relative;display:flex;align-items:center;overflow:hidden;isolation:isolate;min-height:188px;margin-bottom:24px;padding:30px 36% 30px 32px;border-radius:27px;background:radial-gradient(ellipse at 90% 20%,#409dff,transparent 48%),linear-gradient(118deg,#26359f,#1456ce 70%,#2481ff);box-shadow:inset 0 1px 1px #ffffff40,0 12px 34px #06113b55}
+.welcome h1{margin-bottom:12px}
+.welcome p{margin:0;max-width:420px;line-height:1.55;color:#e7f0ff}
+.drawing{position:absolute;right:0;inset-block:0;width:36%;display:grid;place-items:center;pointer-events:none}
+.orbit-line{position:absolute;width:235px;height:235px;border:1px solid #d4ecff50;border-radius:50%;box-shadow:0 0 0 26px #dbf6ff0e,0 0 0 58px #d4eaff0d}
+.phone-art{position:absolute;top:18%;width:109px;height:207px;display:grid;place-items:center;transform:rotate(13deg);border-radius:23px;border:4px solid #e3f5ff;box-shadow:0 14px 30px #0825738f,inset 0 0 0 3px #0e2448;background:radial-gradient(ellipse at 20% 40%,#a3e2ff,transparent 50%),linear-gradient(155deg,#dae8ff,#5b9bff 45%,#3d3cda 75%,#111974)}
+.phone-art:before{content:"";position:absolute;top:9px;width:35px;height:9px;background:#081125;border-radius:12px}
+.phone-art img{width:54px;transform:translateY(-20px);border-radius:15px;box-shadow:0 8px 18px #1129745c}
+.drawing .badge{position:absolute;top:55%;left:calc(50% - 86px);width:53px;height:53px;display:grid;place-items:center;border-radius:50%;font-size:28px;background:#ecfaff38;border:1px solid #ffffff99;backdrop-filter:blur(15px);box-shadow:0 8px 26px #15287244}
+.stepbox,.shell .panel,.dropzone,.shell .workspace-list,.shell details.usb-setup{background:#191f2ce8;border:1px solid #ffffff14;border-radius:21px;margin-bottom:12px;box-shadow:0 6px 18px #0001}
+.stepbox.is-open{border-color:#588fee66;background:linear-gradient(108deg,#1c273e,#191f2d)}
+.shell .step-title{width:100%;border-radius:20px;padding:18px 22px;font-size:17px;color:#f4f7ff;font-weight:650}
+.step-title small{color:var(--text-muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:36%;margin-left:auto}
+.step-title>svg{margin-left:auto;color:#a3b0c9}
+.step-title small+svg{margin-left:0}
+.is-open .step-title>svg{transform:rotate(180deg)}
+.num{display:grid;place-items:center;width:33px;height:33px;flex:none;border-radius:50%;background:#ffffff0c;border:1px solid #ffffff14;font-size:15px;color:#bdc8dd}
+.is-open .num{background:#2373ed;color:white}
+.passed .num{background:#35d89820;color:#5ae0ae}
+.step-body{padding:0 24px 23px 68px;color:#cfdaec;overflow-wrap:anywhere}
+.step-body h2:first-child{display:none}
+.step-body .credentials-container{gap:12px}
+.shell input:not([type=checkbox]),.shell .card{background:#0f1521;border-color:#ffffff1c}
+.shell .credentials button[type=submit],.shell .install-orbit:not(:disabled){background:#1965dd;color:white;border-color:#4790ff}
+.shell .install-orbit:hover:not(:disabled){background:#2476ee}
+.surface button{font-size:14px;background:#293349;border-color:#ffffff14}
+.surface button:hover:not(:disabled){background:#344161;border-color:#7ea9ff}
+.shell .step-body .credentials-container>button:last-child{width:fit-content;padding:9px 22px}
+.shell .new-login,.shell .credentials{max-width:510px}
+.shell .first-setup,.shell .renewal{font-size:14px;color:#c3cee4}
+.shell .renewal{margin:0;padding-bottom:20px;margin-bottom:16px;border-bottom:1px solid var(--glass-border)}
+.shell .panel{padding:26px}
+.shell details.usb-setup{padding:6px 24px 10px}
+.expert-body{gap:16px;min-width:0}
+.shell .workspace-list{width:100%;overflow:hidden}
+.shell .workspace-list-item{width:100%;display:flex;justify-content:space-between;padding:18px 22px;text-align:left;border-radius:0;background:transparent}
+.dropzone,.drag-cover{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;overflow-wrap:anywhere}
+.dropzone{border:2px dashed #6a9cff70;min-height:254px;padding:30px; background:#307fff10}
+.dropzone>svg{color:#8dbfff}
+.dropzone h2{max-width:100%;font-size:20px}
+.drag-cover{position:fixed;inset:16px;z-index:2000;border:2px dashed #92beff;background:#101933e8;backdrop-filter:blur(16px);border-radius:24px;font-size:26px;pointer-events:none}
+.support-links{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:13px}
+.support-links button{padding:22px 12px}
+@media(max-width:880px){
+.workspace.shell{grid-template-columns:184px minmax(0,1fr)}
+.shell .rail{padding:20px 9px}
+.shell .rail button{font-size:14px;padding:12px 9px;gap:9px}
+.brand{padding:4px;font-size:20px}
+.welcome{padding-left:22px}
+.step-body{padding-left:24px}
+.shell .settings-buttons{display:flex;flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+.shell .v5-top strong{font-size:13px;color:#afbcd2;font-weight:500}
+.shell .workspace-list-item span{color:#abb9d3}
+.shell .credentials input::placeholder{color:#b1bbd0}
+.shell .dropdown-menu{background:#222b40;border-color:#ffffff26}
+.shell .settings-buttons .danger{color:#ff9794}
+.shell input[type=checkbox]{accent-color:#498aff;width:16px;height:16px}
+.shell .rail button:hover{color:white}
