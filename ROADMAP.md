@@ -1,6 +1,6 @@
 # План оновлень Harness
 
-**Наступна версія — 5.0.0.** Останній випуск — [4.7.1](https://github.com/iHarness/Harness-Website/releases/tag/v4.7.1).
+**Наступна версія — 5.0.0.** Останній випуск — [4.7.2](https://github.com/iHarness/Harness-Website/releases/tag/v4.7.2).
 
 Мета — після першого налаштування встановлювати й поновлювати програми прямо на iPhone. Якщо щось заважає, Harness має зберегти виконану роботу й показати одну зрозумілу наступну дію.
 
@@ -60,6 +60,12 @@
 - [x] Запитувати довіру через USB за відхиленого або відсутнього запису. Звіряти ідентифікатор перед збереженням.
 
 Пройшли [CI iPhone](https://github.com/iHarness/Harness-App/actions/runs/52732186741) і [CI ПК](https://github.com/iHarness/Harness-App/actions/runs/52730884114). Перевірки на двох пристроях залишаються у docs/device-test.md.
+
+## 4.7.2 · Перше налаштування
+
+- [x] Перенесення сполучення і ключа підпису з одним підтвердженням на ПК. Вхід на телефоні з підставленим ім’ям акаунта. Повтор без перевстановлення.
+
+Пройшли [CI iPhone](https://github.com/iHarness/Harness-App/actions/runs/52737879690) і [CI ПК](https://github.com/iHarness/Harness-App/actions/runs/52737762335). Фізичне сполучення ще потрібно перевірити за docs/device-test.md.
 
 ## 5.0.0 · Новий інтерфейс iPhone і ПК
 
