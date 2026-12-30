@@ -111,7 +111,7 @@ export const Device = ({
           if ("Ok" in result) {
             devices.push(result.Ok);
           } else if ("Err" in result) {
-            toast.error(err(t("device.unable_load_devices_prefix"), result.Err));
+            if (!silent) toast.error(err(t("device.unable_load_devices_prefix"), result.Err));
           }
         }
 
@@ -219,7 +219,7 @@ export const Device = ({
               key={device.id}
               className={"device-card card" + (isActive ? " active" : "")}
               onClick={() => selectDevice(device)}
-              disabled={waitingToPair !== null}
+              disabled={paused || waitingToPair !== null}
             >
               <div className="device-meta">
                 <span className="device-name">{device.name}</span>
@@ -235,7 +235,7 @@ export const Device = ({
             </button>
           );
         })}
-        <button disabled={waitingToPair !== null} onClick={()=>void loadDevices()}>
+        <button disabled={paused || waitingToPair !== null} onClick={()=>void loadDevices()}>
           {t("common.refresh")}
         </button>
       </div>

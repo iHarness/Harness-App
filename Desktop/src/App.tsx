@@ -164,7 +164,7 @@ function App() {
   const installFromPhone = async (name: string, automatic = false) => {
     if (!loggedInAs || !selectedDevice || operationState) return;
     try {
-      await startOperation(sideloadOperation, { appPath: "", fromPhone: name, phoneOnly: true, expectedDevice: automatic ? selectedDevice.udid : undefined });
+      await startOperation(sideloadOperation, { appPath: "", fromPhone: name, phoneOnly: true, targetDevice: selectedDevice.udid, expectedDevice: automatic ? selectedDevice.udid : undefined });
       if (automatic) {
         setOperationState(null);
         toast.success(t("harness.installed"));
@@ -223,7 +223,7 @@ function App() {
         toast.error(t("harness.downloadError"));
         return;
       } finally { setFetchingMobile(false); }
-      await startOperation(sideloadOperation, { appPath });
+      await startOperation(sideloadOperation, { appPath, targetDevice:selectedDevice.udid });
       localStorage.setItem("orbitLast", JSON.stringify({
         device: selectedDevice.udid, account: loggedInAs, time: Date.now(), version,
       }));
@@ -238,7 +238,7 @@ function App() {
   }, [loggedInAs, selectedDevice, version, startOperation]);
 
   useEffect(() => {
-    if (!autoRenew || !loggedInAs || !selectedDevice || !version || operationState) return;
+    if (setup === "waiting" || !autoRenew || !loggedInAs || !selectedDevice || !version || operationState) return;
     const tick = () => {
       const last = JSON.parse(localStorage.getItem("orbitLast") || "null");
       if (!last || last.device !== selectedDevice.udid || last.account !== loggedInAs || last.version !== version) return;
@@ -250,7 +250,7 @@ function App() {
     tick();
     const timer = window.setInterval(tick, 60000);
     return () => window.clearInterval(timer);
-  }, [autoRenew, loggedInAs, selectedDevice, version, operationState, installOrbit]);
+  }, [autoRenew, loggedInAs, selectedDevice, version, operationState, installOrbit, setup]);
 
   const attempted = useRef(new Set<string>());
   const initialSync = useRef("");
@@ -261,7 +261,7 @@ function App() {
       attempted.current.clear();
       return;
     }
-    if (selectedDevice.connectionType !== "USB" || operationState || syncing || inProgress.current) return;
+    if (selectedDevice.connectionType !== "USB" || operationState || syncing || inProgress.current || setup==="waiting") return;
     const last = JSON.parse(localStorage.getItem("orbitLast") || "null");
     if (last?.device !== selectedDevice.udid || last.account !== loggedInAs) return;
     const key = JSON.stringify(last);
@@ -291,7 +291,7 @@ function App() {
     void poll();
     const timer = window.setInterval(poll, 8000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [loggedInAs, selectedDevice, operationState, syncing, refreshLibrary, version, syncEpoch]);
+  }, [loggedInAs, selectedDevice, operationState, syncing, refreshLibrary, version, syncEpoch, setup]);
 
   const ensuredLoggedIn = useCallback((): boolean => {
     if (loggedInAs) return true;
@@ -363,7 +363,7 @@ function App() {
       const watch = await invoke<boolean>("check_ipa", { path });
       const phoneOnly = watch && await ask(t("harness.watch"),
         {title:"Apple Watch", okLabel:t("harness.phoneOnly"),cancelLabel:t("harness.keep")});
-      await startOperation(sideloadOperation, {appPath:path,phoneOnly});
+      await startOperation(sideloadOperation, {appPath:path,phoneOnly,targetDevice:selectedDevice?.udid});
       setIpa(null);
       await refreshLibrary(false);
     } catch(error) {if(typeof error==="string") toast.error(error)}

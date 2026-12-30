@@ -85,11 +85,15 @@ pub async fn sideload_operation(
     phone_only: Option<bool>,
     from_phone: Option<String>,
     expected_device: Option<String>,
+    target_device: Option<String>,
 ) -> Result<(), AppError> {
     let op = Operation::new("sideload".to_string(), &window);
     op.start("install")?;
     let result = async {
         let device = device_state.lock().unwrap().clone().ok_or(AppError::NoDeviceSelected)?;
+        if target_device.as_ref().is_some_and(|id| id != &device.info.udid) {
+            return Err(AppError::NoDeviceSelected);
+        }
         let provider = get_provider(&device.info).await?;
         if expected_device.as_ref().is_some_and(|id| id != &device.info.udid || device.info.connection_type != "USB") {
             return Err(AppError::NoDeviceSelected);
