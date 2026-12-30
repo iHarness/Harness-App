@@ -447,9 +447,12 @@ struct InstallView: View {
                     } footer: { Text(tr("Оставь Harness открытым и не выключай VPN.")) }
                 } else if complete {
                     Section {
-                        Label(renewal == nil && batch.isEmpty ? tr("Приложение установлено") : tr("Обновление установлено"),systemImage:"checkmark.circle.fill").foregroundStyle(.blue)
-                        Text(batch.isEmpty ? tr("Найди приложение на экране «Домой» или в библиотеке приложений.") : tr("Открой Harness снова и проверь даты."))
-                        Button(tr("Готово")) { dismiss() }
+                        VStack(spacing:16) {
+                            Image(systemName:"checkmark.circle.fill").font(.largeTitle).foregroundStyle(.green).accessibilityHidden(true)
+                            Text(renewal == nil && batch.isEmpty ? tr("Приложение установлено") : tr("Обновление установлено")).font(.title2.bold())
+                            Text(batch.isEmpty ? tr("Найди приложение на экране «Домой» или в библиотеке приложений.") : tr("Открой Harness снова и проверь даты.")).foregroundStyle(.secondary)
+                            Button(tr("Готово")) { dismiss() }.buttonStyle(.borderedProminent).controlSize(.large)
+                        }.frame(maxWidth:.infinity).multilineTextAlignment(.center).padding(.vertical,20)
                     }
                 } else {
                     if !problem.isEmpty {

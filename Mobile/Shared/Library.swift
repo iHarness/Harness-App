@@ -9,6 +9,10 @@ struct SignedApp: Codable, Identifiable {
 }
 
 enum Library {
+    static func search(_ apps:[SignedApp],query:String) -> [SignedApp] {
+        let term = query.trimmingCharacters(in:.whitespacesAndNewlines)
+        return term.isEmpty ? apps : apps.filter { $0.name.localizedCaseInsensitiveContains(term) }
+    }
     static var installed: URL { URL.applicationSupportDirectory.appendingPathComponent("phone-installed.json") }
     static let profile = readProfile(Bundle.main.bundleURL)
     static func readProfile(_ dir: URL) -> [String:Any] {

@@ -26,6 +26,9 @@ struct Dashboard: View {
     @AppStorage("feedback") private var feedback = "on"
     @State private var checkedIcon = false
     @State private var selectedTab = 0
+    @State private var search = ""
+    @State private var directPicker = false
+    @State private var loginSheet = false
     @AppStorage("orbitGuide3") var seenGuide = false
     @State private var all = false
     @AppStorage("showRefreshAll") private var shortcut = false
@@ -45,6 +48,7 @@ struct Dashboard: View {
     @State private var hiding: SignedApp?
     @State private var help = false
     @State private var setup = false
+    @State private var openLogin = false
     @State private var connection = false
     @State private var renewal: SignedApp?
     @State private var installer = false
@@ -61,13 +65,27 @@ struct Dashboard: View {
 
     var body: some View {
         TabView(selection:$selectedTab) {
-            library.tabItem { Label(tr("Приложения"),systemImage:"square.grid.2x2.fill") }.tag(0)
+            today.tabItem { Label(todayLabel,systemImage:"calendar") }.tag(0)
             NavigationStack {
                 CatalogView(apps:apps,spotify:$spotify,installer:$installer,help:$help)
             }.tabItem { Label(tr("Каталог"),systemImage:"square.stack.fill") }.tag(1)
+            library.tabItem { Label(tr("Приложения"),systemImage:"square.grid.2x2.fill") }.tag(3)
             SettingsView(embedded:true).tabItem { Label(tr("Настройки"),systemImage:"gearshape.fill") }.tag(2)
         }.sensoryFeedback(.selection,trigger:selectedTab) { _,_ in feedback == "on" }
         .id(language)
+            .onAppear { reload(); if !seenGuide { if FirstSetup.available { setup = true } else { help = true } }; restoreIcon() }
+            .task(id: phase) {
+                if phase == .active { restoreIcon() }
+                if phase == .active && !installer && !all && renewal == nil && !spotify && !help && !setup && !loginSheet && selectedTab != 2 {
+                    reload()
+                    try? await Task.sleep(for:.seconds(1))
+                    if !Task.isCancelled && !installer && !all && renewal == nil && !spotify && !setup && !loginSheet && selectedTab != 2 { await refreshIcons(silent:true) }
+                }
+                while phase == .active && !Task.isCancelled {
+                    reload()
+                    try? await Task.sleep(for: .seconds(3))
+                }
+            }
         .environment(\.locale,Locale(identifier:AppLanguage.resolve(language)))
         .task(id:language) {
             if let shared = Library.shared {
@@ -75,11 +93,12 @@ struct Dashboard: View {
             }
             WidgetCenter.shared.reloadAllTimelines()
         }
-            .sheet(isPresented:$setup) {
+            .sheet(isPresented:$loginSheet,onDismiss:reload) { SettingsView() }
+            .sheet(isPresented:$setup,onDismiss:{ if openLogin { openLogin = false; loginSheet = true } }) {
                 FirstSetup { proceed in
                     seenGuide = true
                     setup = false
-                    if proceed { selectedTab = 2 } else if !FirstSetup.hasPair { help = true }
+                    if proceed { openLogin = true }
                 }
             }
             .sheet(item:$renewal,onDismiss:reload) { item in
@@ -137,16 +156,98 @@ struct Dashboard: View {
         }
     }
 
-    private var library: some View {
+    private var todayLabel:String { AppLanguage.choose("Сегодня","Сьогодні","Today") }
+
+    private func shortcutRow(_ title:String, symbol:String, color:Color, action:@escaping () -> Void) -> some View {
+        Button(action:action) {
+            HStack(spacing:14) {
+                Image(systemName:symbol).font(.title3.weight(.medium))
+                    .foregroundStyle(color).frame(width:40,height:40)
+                    .background(color.opacity(0.13),in:.rect(cornerRadius:13))
+                Text(title).font(.body.weight(.medium)).foregroundStyle(Color.primary).multilineTextAlignment(.leading)
+                Spacer()
+                Image(systemName:"chevron.right").font(.footnote.bold()).foregroundStyle(.secondary)
+            }.padding(.horizontal,16).padding(.vertical,12).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private var today: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(alignment:.leading,spacing:20) {
                     AnnouncementView()
-                    if let first = installedApps.first { Countdown(app:first) }
+                    if let first = installedApps.first {
+                        Countdown(app:first)
+                    }
+                    if !FirstSetup.hasPair || SavedAccount.load() == nil {
+                        VStack(alignment:.leading,spacing:8) {
+                            Text(AppLanguage.choose("Заверши настройку","Заверши налаштування","Finish setup")).font(.headline)
+                            if FirstSetup.available {
+                                Text(AppLanguage.choose("Подключи свой iPhone кабелем и нажми «Настроить» на ПК.","Під’єднай свій iPhone кабелем і натисни «Налаштувати» на ПК.","Connect your iPhone by USB and choose Set up on the computer."))
+                                Button(FirstSetup.title) { setup = true }.buttonStyle(.borderedProminent)
+                            } else if !FirstSetup.hasPair {
+                                Button(tr("Получить с ПК по USB")) { installer = true }
+                            } else {
+                                Button(tr("Войти в аккаунт Apple")) { loginSheet = true }.buttonStyle(.borderedProminent)
+                            }
+                        }.frame(maxWidth:.infinity,alignment:.leading).padding(20).background(panel,in:.rect(cornerRadius:22))
+                    }
+                    addButton
+                    Text(AppLanguage.choose("Быстрые действия","Швидкі дії","Quick actions")).font(.title2.bold())
+                    VStack(spacing:0) {
+                        if !installedApps.isEmpty {
+                            shortcutRow(tr("Обновить все"),symbol:"arrow.triangle.2.circlepath",color:.blue) { all = true }
+                            Divider().padding(.leading,70)
+                        }
+                        shortcutRow(tr("Выбрать IPA в Файлах"),symbol:"folder.fill",color:.indigo) { directPicker = true }
+                        Divider().padding(.leading,70)
+                        shortcutRow(tr("Проверить VPN"),symbol:"network",color:.teal) { connection = true }
+                        if !queue.isEmpty {
+                            Divider().padding(.leading,70)
+                            shortcutRow(tr("Ждут установки") + " · " + String(queue.count),symbol:"clock",color:.orange) { selectedTab = 3 }
+                        }
+                    }.background(panel,in:.rect(cornerRadius:22))
+                    if let next = installedApps.first {
+                        Text(tr("Ближайшее обновление")).font(.headline)
+                        AppRow(app:next,renew:{ renewal = next },hide:{ hiding = next },showMenu:false)
+                    }
+                }.padding(20).frame(maxWidth:680)
+            }
+            .background((theme == "oled" ? Color.black : canvasColor).ignoresSafeArea())
+            .navigationTitle(todayLabel)
+            .toolbar {
+                ToolbarItem(placement:.topBarLeading) {
+                    HStack { Image("Mark").resizable().frame(width:28,height:28).clipShape(.rect(cornerRadius:7)); Text("Harness").bold() }
+                }
+                ToolbarItem(placement:.topBarTrailing) { Button { help = true } label: { Label(tr("Помощь"),systemImage:"questionmark.circle") } }
+            }
+            .refreshable { reload(); await refreshIcons() }
+            .fileImporter(isPresented:$directPicker,allowedContentTypes:[.item]) { result in
+                guard case let .success(url) = result else { return }
+                copying = true
+                Task {
+                    defer { copying = false }
+                    do {
+                        incoming = try await Task.detached { try LocalFiles.save(url) }.value
+                        installer = true
+                    } catch { self.error = tr("Выбери файл с расширением .ipa.") }
+                }
+            }
+        }
+    }
+
+    private var addButton: some View {
                     Button { installer = true } label: {
                         Label(copying ? tr("Копирование…") : tr("Добавить IPA"),systemImage:"plus")
                             .font(.headline).foregroundStyle(.white).frame(maxWidth:.infinity).padding(16).actionGlass()
                     }.disabled(copying)
+    }
+
+    private var library: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    addButton
                     if !queue.isEmpty {
                         VStack(alignment: .leading, spacing: 13) {
                             Label(tr("Ждут установки"), systemImage: "cable.connector").font(.headline)
@@ -165,11 +266,15 @@ struct Dashboard: View {
                         }.padding().background(panel, in: .rect(cornerRadius: 20))
                     }
                     HStack {
-                        Text(tr("Мои приложения")).font(.title2.bold())
+                        Text(tr("Приложения") + " · " + String(apps.count)).font(.headline).foregroundStyle(.secondary)
                         Spacer()
                         if !installedApps.isEmpty { Button(tr("Обновить все")) { all = true }.font(.subheadline.bold()) }
                     }
-                    ForEach(apps) { item in
+                    let visible = Library.search(apps,query:search)
+                    if visible.isEmpty && !search.isEmpty {
+                        ContentUnavailableView.search(text:search)
+                    }
+                    ForEach(visible) { item in
                         AppRow(app:item,renew:{
                             if UserDefaults.standard.bool(forKey:"imported."+item.id) {
                                 incoming = LocalFiles.source(id:item.id)
@@ -190,7 +295,8 @@ struct Dashboard: View {
                     AuthorLink()
                 }.padding(20)
             }
-            .navigationTitle("Harness")
+            .navigationTitle(tr("Мои приложения"))
+            .searchable(text:$search)
             .toolbar {
                 Button { connection = true } label: { Label(tr("Проверить VPN"),systemImage:"network") }
                 Button { help = true } label: { Label(tr("Помощь"),systemImage:"questionmark") }
@@ -204,19 +310,7 @@ struct Dashboard: View {
                 Button(tr("Отмена"),role:.cancel) {}
             } message: { app in Text(tr("Для ")+app.name+tr(" отключатся напоминания и автообновление. Приложение и файл IPA останутся на телефоне.")) }
             .refreshable { reload(); await refreshIcons() }
-            .onAppear { reload(); if !seenGuide { if FirstSetup.available { setup = true } else { help = true } }; restoreIcon() }
-            .task(id: phase) {
-                if phase == .active { restoreIcon() }
-                if phase == .active && !installer && !all && renewal == nil && !spotify && !help && !setup {
-                    reload()
-                    try? await Task.sleep(for:.seconds(1))
-                    if !Task.isCancelled && !installer && !all && renewal == nil && !spotify && !setup { await refreshIcons(silent:true) }
-                }
-                while phase == .active && !Task.isCancelled {
-                    reload()
-                    try? await Task.sleep(for: .seconds(3))
-                }
-            }
+
 
         }
     }
@@ -289,12 +383,17 @@ struct Countdown: View {
             VStack(alignment: .leading, spacing: 11) {
                 Label(tr("Ближайшее обновление"), systemImage: "clock.arrow.circlepath").font(.subheadline.weight(.medium))
                 Text(Remaining.display(app.deadline.timeIntervalSince(context.date)))
-                    .font(.system(size: 39, weight: .bold, design: .rounded)).monospacedDigit()
+                    .font(.largeTitle.bold()).monospacedDigit()
                     .minimumScaleFactor(0.55).lineLimit(1).foregroundStyle(seconds < 86400 ? Color.yellow : Color.white)
                 Text(app.name + "  ·  " + DisplayDate.string(app.deadline)).font(.subheadline)
             }.foregroundStyle(.white)
             .frame(maxWidth:.infinity,alignment:.leading).padding(24)
-            .background(LinearGradient(colors:[Color.indigo,Color(red:0.02,green:0.31,blue:0.78)],startPoint:.topLeading,endPoint:.bottomTrailing),in:.rect(cornerRadius:28))
+            .background {
+                ZStack(alignment:.trailing) {
+                    LinearGradient(colors:[Color(red:0.12,green:0.21,blue:0.65),Color(red:0.05,green:0.34,blue:0.76)],startPoint:.topLeading,endPoint:.bottomTrailing)
+                    Image(systemName:"arrow.triangle.2.circlepath").font(.system(size:150,weight:.bold)).rotationEffect(.degrees(-22)).foregroundStyle(.white.opacity(0.09)).offset(x:42).accessibilityHidden(true)
+                }.clipShape(.rect(cornerRadius:28))
+            }.accessibilityElement(children:.combine)
         }
     }
 }
@@ -304,6 +403,7 @@ struct AppRow: View {
     let app: SignedApp
     let renew: () -> Void
     let hide: () -> Void
+    var showMenu = true
     @ViewBuilder private var icon: some View {
             if app.id == "orbit" {
                 Image(art.isEmpty ? "Mark" : "Preview" + art).resizable().frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 13))
@@ -329,7 +429,7 @@ struct AppRow: View {
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)
                 .font(.subheadline.bold()).lineLimit(1).fixedSize()
                 .frame(minHeight:44)
-            if app.id != "orbit" {
+            if showMenu && app.id != "orbit" {
                 Menu {
                     Button(tr("Убрать из списка"),systemImage:"eye.slash",action:hide)
                 } label: { Image(systemName:"ellipsis").frame(width:44,height:44) }
@@ -349,7 +449,7 @@ struct AppRow: View {
             ViewThatFits(in:.horizontal) {
                 HStack(spacing:6) {
                     icon
-                    details.frame(width:90,alignment:.leading)
+                    details.frame(minWidth:84,maxWidth:.infinity,alignment:.leading)
                     Spacer(minLength:0)
                     actions
                 }

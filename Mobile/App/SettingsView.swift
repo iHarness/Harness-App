@@ -170,9 +170,18 @@ struct SettingsView: View {
         }
     }
 
-    var body: some View {
-        NavigationStack {
-            List {
+    private func setting(_ title:String, _ symbol:String, _ color:Color) -> some View {
+        Label {
+            Text(title).foregroundStyle(.primary)
+        } icon: {
+            Image(systemName:symbol).font(.system(size:15,weight:.semibold))
+                .foregroundStyle(.white).frame(width:30,height:30)
+                .background(color.gradient,in:.rect(cornerRadius:8))
+        }.padding(.vertical,3)
+    }
+
+    private var accountPage: some View {
+        List {
                 if busy {
                     Section {
                         if bridge.stage == 4 {
@@ -185,38 +194,9 @@ struct SettingsView: View {
                 } else {
                     if !problem.isEmpty { Text(problem).foregroundStyle(.orange) }
                     if !message.isEmpty { Text(message).foregroundStyle(.blue) }
-                    ReleaseSettings()
-                    RenewalSettings()
-                    Section {
-                        Picker(AppLanguage.choose("Язык","Мова","Language"),selection:$language) {
-                            Text(AppLanguage.choose("Как на iPhone","Як на iPhone","Match iPhone")).tag("system")
-                            Text("Українська").tag("uk")
-                            Text("English").tag("en")
-                            Text("Русский").tag("ru")
-                        }
-                    }
-                    AppearanceSettings()
-                    Section {
-                        NavigationLink { StorageView() } label: {
-                            Label(AppLanguage.choose("Копии и хранилище","Копії та сховище","Backups and storage"),systemImage:"externaldrive")
-                        }
-                    }
                     protectedAccount
-                    Section(tr("Подключение")) {
-                        Button(tr("Проверить VPN")) { vpn = true }
-                        Text((try? Vault.read(Vault.pairing)) == nil ? tr("Открой «Добавить IPA», чтобы связать iPhone с ПК.") : tr("Файл для связи с iPhone сохранён.")).foregroundStyle(.secondary)
-                    }
-                    Section {
-                        Link(destination:URL(string:"https://iharness.github.io/Harness-Website/support.html#"+AppLanguage.current)!) {
-                            Label(AppLanguage.choose("Поддержать Harness","Підтримати Harness","Support Harness"),systemImage:"heart")
-                        }
-                        ReportIssue()
-                    }
-                    HiddenApps()
-                    iconsSection
                 }
-                AuthorLink()
-            }
+        }
             .scrollContentBackground(theme == "oled" ? .hidden : .automatic)
             .background(theme == "oled" ? Color.black : Color.clear)
             .onDisappear { lock() }
@@ -228,7 +208,8 @@ struct SettingsView: View {
                     icon = UIApplication.shared.alternateIconName ?? ""
                 }
             }
-            .navigationTitle(tr("Настройки"))
+            .navigationTitle(tr("Аккаунт Apple"))
+            .navigationBarBackButtonHidden(busy)
             .toolbar { if !busy && !embedded { Button(tr("Готово")) { dismiss() } } }
             .interactiveDismissDisabled(busy)
             .sheet(isPresented:$setup) {
@@ -241,6 +222,87 @@ struct SettingsView: View {
                 }
                 Button(tr("Отмена"),role:.cancel) {}
             } message: { cert in Text(AppLanguage.choose("\(cert.name) · …\(cert.serial.suffix(6)). Некоторые приложения могут перестать запускаться. Отменить это действие нельзя.", "\(cert.name) · …\(cert.serial.suffix(6)). Деякі програми можуть перестати запускатися. Скасувати цю дію неможливо.", "\(cert.name) · …\(cert.serial.suffix(6)). Some apps may stop opening. This action is permanent.")) }
+    }
+
+    private var hub: some View {
+        List {
+            Section {
+                NavigationLink { accountPage } label: {
+                    HStack(spacing:14) {
+                        Image(systemName:"person.crop.circle.fill").font(.largeTitle).foregroundStyle(.tint)
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(tr("Аккаунт Apple")).font(.headline)
+                            Text(AppLanguage.choose("Вход, защита и сертификаты","Вхід, захист і сертифікати","Sign-in, security and certificates"))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }.padding(.vertical,8)
+                }
+                NavigationLink {
+                    List {
+                        Section {
+                            Button(tr("Проверить VPN")) { vpn = true }
+                            Text(FirstSetup.hasPair ? tr("Файл для связи с iPhone сохранён.") : tr("Открой «Добавить IPA», чтобы связать iPhone с ПК.")).foregroundStyle(.secondary)
+                            if FirstSetup.available { Button(FirstSetup.title) { setup = true } }
+                        }
+                    }
+                    .navigationTitle(tr("Подключение"))
+                    .sheet(isPresented:$vpn) { ConnectionView() }
+                    .sheet(isPresented:$setup) { FirstSetup { _ in setup = false; email = FirstSetup.hint } }
+                } label: { setting(tr("Подключение") + " · VPN","antenna.radiowaves.left.and.right",.green) }
+            }
+            Section(tr("Приложения")) {
+                NavigationLink {
+                    List { RenewalSettings() }.navigationTitle(renewTitle)
+                } label: { setting(renewTitle,"clock.arrow.circlepath",.blue) }
+                NavigationLink {
+                    List { ReleaseSettings() }.navigationTitle(tr("Новые версии Harness"))
+                } label: { setting(tr("Новые версии Harness"),"arrow.down.circle.fill",.indigo) }
+                NavigationLink { StorageView() } label: {
+                    setting(AppLanguage.choose("Копии и хранилище","Копії та сховище","Backups and storage"),"externaldrive.fill",.gray)
+                }
+                if Renewals.records.contains(where:{ UserDefaults.standard.bool(forKey:"hidden."+$0.id) }) {
+                    NavigationLink {
+                        List { HiddenApps() }.navigationTitle(tr("Скрытые приложения"))
+                    } label: { setting(tr("Скрытые приложения"),"eye.slash.fill",.gray) }
+                }
+            }
+            Section {
+                NavigationLink {
+                    List {
+                        AppearanceSettings()
+                        NavigationLink {
+                            List {
+                                if !problem.isEmpty { Text(problem).foregroundStyle(.orange) }
+                                iconsSection
+                            }.navigationTitle(tr("Иконка Harness"))
+                        } label: { setting(tr("Иконка Harness"),"app.fill",.blue) }
+                    }.navigationTitle(styleTitle)
+                } label: { setting(styleTitle,"paintpalette.fill",.purple) }
+                Picker(selection:$language) {
+                    Text(AppLanguage.choose("Как на iPhone","Як на iPhone","Match iPhone")).tag("system")
+                    Text("Українська").tag("uk")
+                    Text("English").tag("en")
+                    Text("Русский").tag("ru")
+                } label: { setting(AppLanguage.choose("Язык","Мова","Language"),"globe",.teal) }
+            }
+            Section {
+                ReportIssue()
+                Link(destination:URL(string:"https://iharness.github.io/Harness-Website/support.html#"+AppLanguage.current)!) {
+                    setting(AppLanguage.choose("Поддержать Harness","Підтримати Harness","Support Harness"),"heart.fill",.pink)
+                }
+                AuthorLink()
+            } header: { Text(tr("Помощь")) } footer: { Text("Harness " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")) }
+        }
+        .scrollContentBackground(theme == "oled" ? .hidden : .automatic)
+        .background(theme == "oled" ? Color.black : Color.clear)
+        .navigationTitle(tr("Настройки"))
+        .onAppear { icon = UIApplication.shared.alternateIconName ?? "" }
+    }
+    private var renewTitle:String { AppLanguage.choose("Подпись и напоминания","Підпис і нагадування","Signing and reminders") }
+    private var styleTitle:String { AppLanguage.choose("Оформление и иконка","Оформлення та іконка","Appearance and icon") }
+    var body: some View {
+        NavigationStack {
+            if embedded { hub } else { accountPage }
         }
     }
 }

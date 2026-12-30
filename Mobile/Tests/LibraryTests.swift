@@ -3,6 +3,11 @@ import Foundation
 @main
 struct LibraryTests {
     static func main() throws {
+        let sample = [SignedApp(id:"a",name:"Мапи",expiry:10), SignedApp(id:"b",name:"Maps",expiry:20)]
+        precondition(Library.search(sample,query:"  ").count == 2)
+        precondition(Library.search(sample,query:" МАП ").first?.id == "a")
+        precondition(Library.search(sample,query:"maps").first?.id == "b")
+        precondition(Library.search(sample,query:"unknown").isEmpty)
         precondition(DownloadPolicy.total("bytes 5-9/10",offset:5,previous:10) == 10)
         precondition(DownloadPolicy.total("bytes 0-9/10",offset:5,previous:10) == nil)
         precondition(DownloadPolicy.total("bytes 5-9/10",offset:5,previous:11) == nil)
