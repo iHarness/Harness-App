@@ -17,7 +17,7 @@ struct AnnouncementView:View {
                     Text(verbatim:text).font(.subheadline).frame(maxWidth:.infinity,alignment:.leading)
                     Button { closed = note.id } label: { Image(systemName:"xmark.circle.fill") }
                         .accessibilityLabel(tr("Закрыть"))
-                }.padding().background(.thinMaterial,in:RoundedRectangle(cornerRadius:18))
+                }.padding().background(.thinMaterial,in:RoundedRectangle(cornerRadius:18)).padding(.bottom,20)
             } else { Color.clear.frame(height:0) }
         }.task {
             let url = URL(string:"https://iharness.github.io/Harness-Website/notice.json")!

@@ -133,3 +133,54 @@ struct ReleaseSettings: View {
         footer: { Text(tr("При следующем продлении подписи Harness проверит новую версию и попробует установить её. Может потребоваться VPN и подтверждение Apple.")) }
     }
 }
+
+struct ReleaseBanner: View {
+    @Environment(\.scenePhase) private var phase
+    @AppStorage("betaChannel") private var beta = false
+    @State private var available: PhoneRelease?
+    @State private var dismissed: String?
+    @State private var install = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let release = available, (release.channel == "beta") == beta,
+               dismissed != release.tag {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(tr("Доступна версия ") + "Harness " + release.version,
+                          systemImage: "arrow.down.circle.fill").font(.headline)
+                    if let own = Library.orbit {
+                        HStack {
+                            Button(tr("Обновить")) { install = true }
+                                .buttonStyle(.borderedProminent)
+                                .sheet(isPresented: $install) {
+                                    InstallView(batch: [own], upgrade: true) { install = false }
+                                }
+                            later(release)
+                        }.buttonBorderShape(.capsule)
+                    } else {
+                        Text(tr("Для обновления нужен действующий профиль Harness.")).font(.footnote)
+                        later(release)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                 .padding(14).background(Color.accentColor.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))
+                 .padding(.horizontal, 16).padding(.vertical, 6)
+            }
+        }
+        .task(id: phase == .active ? (beta ? "beta" : "stable") : "inactive") {
+            guard phase == .active, !install else { return }
+            let channel = beta
+            do {
+                let (release, _) = try await PhoneRelease.latest()
+                guard !Task.isCancelled, channel == beta else { return }
+                available = release.build > PhoneRelease.current ? release : nil
+            } catch {
+                if !Task.isCancelled { available = nil }
+            }
+        }
+    }
+
+    private func later(_ release: PhoneRelease) -> some View {
+        Button(AppLanguage.choose("Позже","Пізніше","Later")) { dismissed = release.tag }
+            .frame(minHeight: 44)
+    }
+}

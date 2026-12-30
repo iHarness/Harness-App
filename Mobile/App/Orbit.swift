@@ -78,6 +78,7 @@ struct Dashboard: View {
             library.tabItem { Label(tr("Приложения"),systemImage:"square.grid.2x2.fill") }.tag(3)
             SettingsView(embedded:true).tabItem { Label(tr("Настройки"),systemImage:"gearshape.fill") }.tag(2)
         }.sensoryFeedback(.selection,trigger:selectedTab) { _,_ in feedback == "on" }
+        .safeAreaInset(edge: .top, spacing: 0) { ReleaseBanner() }
         .id(language)
             .onAppear { reload(); if !seenGuide { if FirstSetup.available { setup = true } else { help = true } }; restoreIcon() }
             .task(id: phase) {
@@ -181,9 +182,9 @@ struct Dashboard: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:20) {
-                    AnnouncementView()
-                    if let first = installedApps.first {
-                        Countdown(app:first)
+                    VStack(spacing: 0) {
+                        AnnouncementView()
+                        if let first = installedApps.first { Countdown(app:first) }
                     }
                     if !paired || !signedIn {
                         VStack(alignment:.leading,spacing:8) {
@@ -224,14 +225,14 @@ struct Dashboard: View {
                         }
                         AppRow(app:next,renew:{ renewal = next },hide:{ hiding = next },showMenu:false)
                     }
-                }.padding(20).frame(maxWidth:680)
+                }.padding(.horizontal,20).padding(.top,8).padding(.bottom,32).frame(maxWidth:680)
             }
             .background((theme == "oled" ? Color.black : canvasColor).ignoresSafeArea())
             .onAppear(perform:updateReadiness)
             .navigationTitle(todayLabel)
             .toolbar {
                 ToolbarItem(placement:.topBarLeading) {
-                    HStack { Image("Mark").resizable().frame(width:28,height:28).clipShape(.rect(cornerRadius:7)); Text("Harness").bold() }
+                    Image("Mark").resizable().frame(width:28,height:28).clipShape(.rect(cornerRadius:7)).frame(width:44,height:44).accessibilityLabel("Harness")
                 }
                 ToolbarItem(placement:.topBarTrailing) { Button { help = true } label: { Label(tr("Помощь"),systemImage:"questionmark.circle") } }
             }
@@ -395,7 +396,7 @@ struct Countdown: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let seconds = max(0, Int(app.deadline.timeIntervalSince(context.date)))
             VStack(alignment: .leading, spacing: 11) {
-                Label(tr("Ближайшее обновление"), systemImage: "clock.arrow.circlepath").font(.subheadline.weight(.medium))
+                Label(AppLanguage.choose("До продления подписи","До поновлення підпису","Next signature renewal"), systemImage: "clock.arrow.circlepath").font(.subheadline.weight(.medium))
                 Text(Remaining.display(app.deadline.timeIntervalSince(context.date)))
                     .font(.largeTitle.bold()).monospacedDigit()
                     .minimumScaleFactor(0.55).lineLimit(1).foregroundStyle(seconds < 86400 ? Color.yellow : Color.white)
@@ -403,10 +404,12 @@ struct Countdown: View {
             }.foregroundStyle(.white)
             .frame(maxWidth:.infinity,alignment:.leading).padding(24)
             .background {
-                ZStack(alignment:.trailing) {
-                    LinearGradient(colors:[Color(red:0.12,green:0.21,blue:0.65),Color(red:0.05,green:0.34,blue:0.76)],startPoint:.topLeading,endPoint:.bottomTrailing)
-                    Image(systemName:"arrow.triangle.2.circlepath").font(.system(size:150,weight:.bold)).rotationEffect(.degrees(-22)).foregroundStyle(.white.opacity(0.09)).offset(x:42).accessibilityHidden(true)
-                }.clipShape(.rect(cornerRadius:28))
+                LinearGradient(colors:[Color(red:0.12,green:0.21,blue:0.65),Color(red:0.05,green:0.34,blue:0.76)],startPoint:.topLeading,endPoint:.bottomTrailing)
+                    .overlay(alignment:.trailing) {
+                        Image(systemName:"arrow.triangle.2.circlepath").resizable().scaledToFit()
+                            .frame(width:112,height:112).rotationEffect(.degrees(-22))
+                            .foregroundStyle(.white.opacity(0.07)).padding(.trailing,14).accessibilityHidden(true)
+                    }.clipShape(.rect(cornerRadius:28))
             }.accessibilityElement(children:.combine)
         }
     }
