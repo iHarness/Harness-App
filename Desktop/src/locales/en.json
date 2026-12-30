@@ -293,6 +293,18 @@
     "report_failed": "Could not open the report form.",
     "report": "Report a bug",
     "pairHelp": "On iPhone, open Add IPA → Receive from PC via USB. Enter the Harness code shown on that iPhone.",
+    "setup": {
+      "idle": "Already installed? Finish setup without reinstalling.",
+      "waiting": "Open Harness on iPhone. Compare the codes and approve on your computer. Already set up? Choose Later.",
+      "done": "Pairing and signing key saved. Unplug and finish signing in on iPhone.",
+      "key": "No key found. Sign in with the account that installed Harness.",
+      "usb": "Connect via USB, unlock your iPhone and retry setup.",
+      "unconfirmed": "Check your iPhone. The computer did not receive confirmation.",
+      "cancelled": "Resume anytime from Settings → Set up with computer on iPhone.",
+      "timeout": "Time expired. Open Settings → Set up with computer on iPhone.",
+      "start": "Set up",
+      "later": "Later"
+    },
     "signHelp": "On iPhone, open Add IPA → Transfer signature from PC. Enter the Harness code shown on that iPhone.",
     "library": "Library updated. Add an IPA in Harness on your iPhone.",
     "connection": "Check the iPhone connection.",

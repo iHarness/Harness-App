@@ -1,3 +1,4 @@
+import {waitForSetup, type SetupState} from "./firstSetup";
 import { ReportButton } from "./components/ReportButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
@@ -173,8 +174,20 @@ function App() {
   const [autoRenew, setAutoRenew] = useState(localStorage.getItem("orbitAuto") === "yes");
   const inProgress = useRef(false);
   const [updating,setUpdating] = useState(false);
+  const [setup, setSetup] = useState<SetupState>("idle");
+  const usbReady = !!loggedInAs && selectedDevice?.connectionType === "USB";
+  useEffect(() => { setSetup("idle"); }, [loggedInAs, selectedDevice?.udid, selectedDevice?.id]);
+  useEffect(() => {
+    if (setup !== "waiting" || !selectedDevice || !loggedInAs) return;
+    const controller = new AbortController();
+    const args = {expectedDevice:selectedDevice.udid, expectedAccount:loggedInAs, language:i18n.language.slice(0,2)};
+    void waitForSetup(()=>invoke("first_setup",args),controller.signal).then(state=>{
+      if (!controller.signal.aborted) setSetup(state);
+    });
+    return () => controller.abort();
+  }, [setup, selectedDevice?.udid, selectedDevice?.id, loggedInAs]);
   const occupied = useRef(false);
-  occupied.current = Boolean(operationState || syncing || openModal || updating);
+  occupied.current = Boolean(setup === "waiting" || operationState || syncing || openModal || updating);
   const checkVersion = useCallback((manual:boolean) => {
     void checkForUpdates(manual,()=>occupied.current || inProgress.current,(value)=>{
       inProgress.current = value;
@@ -187,7 +200,7 @@ function App() {
     return ()=>{window.clearTimeout(first);window.clearInterval(timer)};
   },[checkVersion]);
   const [fetchingMobile,setFetchingMobile] = useState(false);
-  const installOrbit = useCallback(async () => {
+  const installOrbit = useCallback(async (renew = false) => {
     if (!loggedInAs || !selectedDevice || inProgress.current) return;
     inProgress.current = true;
     try {
@@ -211,7 +224,8 @@ function App() {
         device: selectedDevice.udid, account: loggedInAs, time: Date.now(), version,
       }));
       setOperationState(null);
-      toast.success(t("harness.ready"));
+      if (!renew && selectedDevice.connectionType === "USB") setSetup("waiting");
+      else toast.success(t("harness.ready"));
     } catch {
       toast.error(t("harness.failure"));
     } finally {
@@ -227,7 +241,7 @@ function App() {
       if (selectedDevice.connectionType !== "USB" || Date.now() - last.time < 4 * 86400000) return;
       if (Date.now() - Number(localStorage.getItem("orbitAttempt")) < 3600000) return;
       localStorage.setItem("orbitAttempt", String(Date.now()));
-      void installOrbit();
+      void installOrbit(true);
     };
     tick();
     const timer = window.setInterval(tick, 60000);
@@ -450,8 +464,8 @@ function App() {
             </div>
             <GlassCard className="panel">
               <div className="action-row single-row">
-                <button className="install-orbit" disabled={fetchingMobile || !loggedInAs || !selectedDevice}
-                  onClick={installOrbit}>{t(fetchingMobile ? "harness.fetchingMobile" : "harness.install")}</button>
+                <button className="install-orbit" disabled={setup === "waiting" || fetchingMobile || !loggedInAs || !selectedDevice}
+                  onClick={()=>void installOrbit()}>{t(fetchingMobile ? "harness.fetchingMobile" : "harness.install")}</button>
                 <button
                   onClick={async () => {
                     if (!ensuredLoggedIn() || !ensureSelectedDevice()) return;
@@ -478,6 +492,13 @@ function App() {
                   {t("app.import_ipa")}
                 </button>
               </div>
+              {usbReady && <div className="first-setup">
+                <span role="status">{t("harness.setup."+setup)}</span>
+                {setup !== "done" && <button onClick={()=>setSetup(setup === "waiting" ? "cancelled" : "waiting")}
+                  disabled={syncing || !!operationState || fetchingMobile}>
+                  {t(setup === "waiting" ? "harness.setup.later" : "harness.setup.start")}
+                </button>}
+              </div>}
               <details className="usb-setup">
                 <summary>{t("harness.pair")}</summary>
                 <label><input type="checkbox" checked={signingTransfer} disabled={syncing}

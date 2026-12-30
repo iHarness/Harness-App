@@ -93,6 +93,7 @@ pub fn run() {
             mobile_release::latest_mobile,
             library::pending_import,
             library::send_pairing,
+            library::first_setup,
             login_new,
             invalidate_account,
             logged_in_as,
