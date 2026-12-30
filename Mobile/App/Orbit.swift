@@ -27,6 +27,12 @@ struct Dashboard: View {
     @State private var checkedIcon = false
     @State private var selectedTab = 0
     @State private var search = ""
+    @State private var paired = FirstSetup.hasPair
+    @State private var signedIn = SavedAccount.load() != nil
+    private func updateReadiness() {
+        paired = FirstSetup.hasPair
+        signedIn = SavedAccount.load() != nil
+    }
     @State private var directPicker = false
     @State private var loginSheet = false
     @AppStorage("orbitGuide3") var seenGuide = false
@@ -93,8 +99,8 @@ struct Dashboard: View {
             }
             WidgetCenter.shared.reloadAllTimelines()
         }
-            .sheet(isPresented:$loginSheet,onDismiss:reload) { SettingsView() }
-            .sheet(isPresented:$setup,onDismiss:{ if openLogin { openLogin = false; loginSheet = true } }) {
+            .sheet(isPresented:$loginSheet,onDismiss:{ updateReadiness(); reload() }) { SettingsView() }
+            .sheet(isPresented:$setup,onDismiss:{ updateReadiness(); if openLogin { openLogin = false; loginSheet = true } }) {
                 FirstSetup { proceed in
                     seenGuide = true
                     setup = false
@@ -104,7 +110,7 @@ struct Dashboard: View {
             .sheet(item:$renewal,onDismiss:reload) { item in
                 InstallView(renewal:item.id == "orbit" ? nil : item, batch:item.id == "orbit" ? [item] : []) { renewal = nil; Task { try? await Task.sleep(for:.milliseconds(450)); picker = true } }
             }
-            .sheet(isPresented: $installer, onDismiss: { incoming = nil; reload() }) {
+            .sheet(isPresented: $installer, onDismiss: { incoming = nil; updateReadiness(); reload() }) {
                 InstallView(incoming:incoming) { installer = false; Task { try? await Task.sleep(for: .milliseconds(450)); picker = true } }
             }
             .sheet(isPresented:$all,onDismiss:reload) {
@@ -179,13 +185,13 @@ struct Dashboard: View {
                     if let first = installedApps.first {
                         Countdown(app:first)
                     }
-                    if !FirstSetup.hasPair || SavedAccount.load() == nil {
+                    if !paired || !signedIn {
                         VStack(alignment:.leading,spacing:8) {
                             Text(AppLanguage.choose("Заверши настройку","Заверши налаштування","Finish setup")).font(.headline)
-                            if FirstSetup.available {
+                            if !paired && !signedIn {
                                 Text(AppLanguage.choose("Подключи свой iPhone кабелем и нажми «Настроить» на ПК.","Під’єднай свій iPhone кабелем і натисни «Налаштувати» на ПК.","Connect your iPhone by USB and choose Set up on the computer."))
                                 Button(FirstSetup.title) { setup = true }.buttonStyle(.borderedProminent)
-                            } else if !FirstSetup.hasPair {
+                            } else if !paired {
                                 Button(tr("Получить с ПК по USB")) { installer = true }
                             } else {
                                 Button(tr("Войти в аккаунт Apple")) { loginSheet = true }.buttonStyle(.borderedProminent)
@@ -208,12 +214,20 @@ struct Dashboard: View {
                         }
                     }.background(panel,in:.rect(cornerRadius:22))
                     if let next = installedApps.first {
-                        Text(tr("Ближайшее обновление")).font(.headline)
+                        Button { selectedTab = 3 } label: {
+                            HStack {
+                                Text(tr("Мои приложения")).font(.title2.bold()).foregroundStyle(Color.primary)
+                                Spacer()
+                                Text(String(apps.count))
+                                Image(systemName:"chevron.right").font(.footnote.bold())
+                            }
+                        }
                         AppRow(app:next,renew:{ renewal = next },hide:{ hiding = next },showMenu:false)
                     }
                 }.padding(20).frame(maxWidth:680)
             }
             .background((theme == "oled" ? Color.black : canvasColor).ignoresSafeArea())
+            .onAppear(perform:updateReadiness)
             .navigationTitle(todayLabel)
             .toolbar {
                 ToolbarItem(placement:.topBarLeading) {
