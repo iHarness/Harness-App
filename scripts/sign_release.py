@@ -33,10 +33,14 @@ def validate_mobile():
             assert root+"PlugIns/OrbitWidget.appex/OrbitWidget" in archive.namelist()
             assert b64(mobile().public_key().public_bytes_raw()).encode() in archive.read(root+'Orbit')
     (folder/"Harness.seed").write_bytes(seed)
-    message=json.dumps(dict(version=phone_version,ipa_sha256=sha((folder/'Harness.ipa').read_bytes()),ipa_size=(folder/'Harness.ipa').stat().st_size,build=int(info["CFBundleVersion"]),size=len(seed),sha256=sha(seed)),separators=(',',':')).encode()
+    metadata=dict(version=phone_version,ipa_sha256=sha((folder/'Harness.ipa').read_bytes()),ipa_size=(folder/'Harness.ipa').stat().st_size,build=int(info["CFBundleVersion"]),size=len(seed),sha256=sha(seed))
+    if '--beta' in sys.argv:
+        assert '--mobile' in sys.argv
+        metadata['channel']='beta'
+    message=json.dumps(metadata,separators=(',',':')).encode()
     sig=mobile().sign(message)
     mobile().public_key().verify(sig,message)
-    dump('ios.json',dict(message=b64(message),signature=b64(sig)))
+    dump('beta.json' if '--beta' in sys.argv else 'ios.json',dict(message=b64(message),signature=b64(sig)))
     print('Verified signed iPhone feed',phone_version,info['CFBundleVersion'])
 def desktop(file):
     path=folder/file

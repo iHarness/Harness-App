@@ -5,6 +5,10 @@ struct PhoneRelease: Decodable {
     struct Envelope: Decodable { let message: Data; let signature: Data }
     let version: String
     let build: Int
+    let channel:String?
+    static var beta:Bool { UserDefaults.standard.bool(forKey:"betaChannel") }
+    static func highKey(_ beta:Bool) -> String { beta ? "highestBetaBuild" : "highestVerifiedBuild" }
+    var tag:String { "v"+version+(channel == "beta" ? "-beta."+String(build) : "") }
     let sha256: String
     let size: Int
     static let current = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0
@@ -14,28 +18,32 @@ struct PhoneRelease: Decodable {
     var folder: URL { Self.base.appendingPathComponent(sha256,isDirectory:true) }
     var file: URL { folder.appendingPathComponent("Harness.seed") }
 
-    static func validate(_ data: Data, publicKey: Data? = Data(base64Encoded:PhoneRelease.key)) throws -> PhoneRelease {
+    static func validate(_ data: Data, publicKey: Data? = Data(base64Encoded:PhoneRelease.key), beta:Bool = false) throws -> PhoneRelease {
         let envelope = try JSONDecoder().decode(Envelope.self,from:data)
         guard let raw = publicKey,
               try Curve25519.Signing.PublicKey(rawRepresentation:raw).isValidSignature(envelope.signature,for:envelope.message)
         else { throw URLError(.cannotDecodeContentData) }
         let release = try JSONDecoder().decode(Self.self,from:envelope.message)
-        guard release.version.range(of:"^[0-9]+[.][0-9]+[.][0-9]+$",options:.regularExpression) != nil,
+        guard (release.channel ?? "stable") == (beta ? "beta" : "stable"), release.version.range(of:"^[0-9]+[.][0-9]+[.][0-9]+$",options:.regularExpression) != nil,
               release.sha256.count == 64, release.sha256.allSatisfy({ $0.isHexDigit }),
               (1...134217728).contains(release.size) else { throw URLError(.badServerResponse) }
         return release
     }
     @MainActor static func latest() async throws -> (PhoneRelease,Data) {
+        let testing = beta
+        let feed = testing ? "https://iharness.github.io/Harness-Website/beta.json" : root+"latest/download/ios.json"
         for attempt in 0...1 {
             try Task.checkCancellation()
-            let url = URL(string:root+"latest/download/ios.json?check="+UUID().uuidString)!
+            let url = URL(string:feed+"?check="+UUID().uuidString)!
             do {
                 let (data,response) = try await URLSession.shared.data(for:URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:15))
                 guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 8192 else { throw URLError(.badServerResponse) }
-                let release = try validate(data)
-                let highest = max(current,UserDefaults.standard.integer(forKey:"highestVerifiedBuild"))
+                guard beta == testing else { throw CancellationError() }
+                if testing && data == Data("null".utf8) { throw URLError(.resourceUnavailable) }
+                let release = try validate(data,beta:testing)
+                let highest = max(current,UserDefaults.standard.integer(forKey:highKey(testing)))
                 guard release.build >= highest else { throw URLError(.badServerResponse) }
-                UserDefaults.standard.set(release.build,forKey:"highestVerifiedBuild")
+                UserDefaults.standard.set(release.build,forKey:highKey(testing))
                 return (release,data)
             } catch {
                 if attempt == 1 { throw error }
@@ -52,7 +60,7 @@ struct PhoneRelease: Decodable {
         guard url.lastPathComponent == "Harness.seed",
               url.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL.path == base.standardizedFileURL.path,
               let data = try? Data(contentsOf:url.deletingLastPathComponent().appendingPathComponent("ios.json")),
-              let release = try? validate(data), release.build > current, release.build >= UserDefaults.standard.integer(forKey:"highestVerifiedBuild"),
+              let release = try? validate(data,beta:beta), release.build > current, release.build >= UserDefaults.standard.integer(forKey:highKey(beta)),
               url.path == release.file.path else { return false }
         return (try? release.matches(url)) == true
     }
@@ -71,7 +79,7 @@ struct PhoneRelease: Decodable {
         }
         guard release.build > current else { return nil }
         if trusted(release.file) { return release.file }
-        let url = URL(string:root+"download/v"+release.version+"/Harness.seed")!
+        let url = URL(string:root+"download/"+release.tag+"/Harness.seed")!
         let (temp,response) = try await URLSession.shared.download(from:url)
         let fm = FileManager.default
         defer { try? fm.removeItem(at:temp) }
@@ -84,6 +92,7 @@ struct PhoneRelease: Decodable {
 }
 
 struct ReleaseSettings: View {
+    @AppStorage("betaChannel") private var testing = false
     @AppStorage("newVersions") var enabled = false
     @AppStorage("autoRefresh") var auto = false
     @State private var note = ""
@@ -92,6 +101,12 @@ struct ReleaseSettings: View {
     @State private var install = false
     var body: some View {
         Section {
+            Toggle(AppLanguage.choose("Тестовые версии","Тестові версії","Beta channel"),isOn:$testing)
+                .disabled(checking)
+                .onChange(of:testing) { available = false; note = "" }
+            if testing {
+                Text(AppLanguage.choose("Возможны ошибки. Вернуться на стабильный канал можно без понижения версии.","Можливі помилки. Повернення на стабільний канал не знижує версію.","Beta builds may have bugs. Switching back does not downgrade the app.")).font(.footnote)
+            }
             Toggle(tr("Новые версии Harness"),isOn:$enabled)
             if enabled && !auto { Text(tr("Для фоновой установки включи «Обновлять автоматически».")).font(.footnote) }
             if !note.isEmpty { Text(note).foregroundStyle(.secondary) }
@@ -108,6 +123,8 @@ struct ReleaseSettings: View {
                             available = latest.build > PhoneRelease.current
                             note = available ? tr("Доступна версия ") + latest.version : tr("Установлена последняя версия")
                             if available && Library.orbit == nil { note = tr("Для обновления нужен действующий профиль Harness.") }
+                        } catch let e as URLError where testing && e.code == .resourceUnavailable {
+                            note = AppLanguage.choose("Пока нет тестовых версий","Тестових версій поки немає","No beta is available yet")
                         } catch { note = tr("Не удалось проверить версию. Проверь интернет и повтори попытку.") }
                     }
                 }.disabled(checking)

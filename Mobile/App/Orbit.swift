@@ -6,22 +6,25 @@ import UniformTypeIdentifiers
 @main
 struct Harness: App {
     init() { InstallProgress.cleanup(); Renewals.reconcile() }
-    var body: some Scene { WindowGroup { Dashboard() }.backgroundTask(.appRefresh(Renewals.taskID)) { await Renewals.refresh() } }
+    var body: some Scene { WindowGroup { Dashboard().modifier(AppStyle()) }.backgroundTask(.appRefresh(Renewals.taskID)) { await Renewals.refresh() } }
 }
 
-private let mint = Color.blue
+private let mint = Color.accentColor
 private let canvasColor = Color(uiColor:.systemGroupedBackground)
 private let panel = Color(uiColor:.secondarySystemGroupedBackground)
 
 private extension View {
     @ViewBuilder func actionGlass() -> some View {
-        if #available(iOS 26.0, *) { self.glassEffect(.regular.tint(.blue).interactive(),in:.capsule) }
-        else { self.background(Color.blue,in:Capsule()) }
+        if #available(iOS 26.0, *) { self.glassEffect(.regular.tint(.accentColor).interactive(),in:.capsule) }
+        else { self.background(Color.accentColor,in:Capsule()) }
     }
 }
 
 struct Dashboard: View {
     @AppStorage(AppLanguage.key) private var language = "system"
+    @AppStorage("appearance") private var theme = "system"
+    @AppStorage("feedback") private var feedback = "on"
+    @State private var checkedIcon = false
     @State private var selectedTab = 0
     @AppStorage("orbitGuide3") var seenGuide = false
     @State private var all = false
@@ -59,7 +62,7 @@ struct Dashboard: View {
                 CatalogView(apps:apps,spotify:$spotify,installer:$installer,help:$help)
             }.tabItem { Label(tr("Каталог"),systemImage:"square.stack.fill") }.tag(1)
             SettingsView(embedded:true).tabItem { Label(tr("Настройки"),systemImage:"gearshape.fill") }.tag(2)
-        }.tint(.blue)
+        }.sensoryFeedback(.selection,trigger:selectedTab) { _,_ in feedback == "on" }
         .id(language)
         .environment(\.locale,Locale(identifier:AppLanguage.resolve(language)))
         .task(id:language) {
@@ -75,7 +78,7 @@ struct Dashboard: View {
                 InstallView(incoming:incoming) { installer = false; Task { try? await Task.sleep(for: .milliseconds(450)); picker = true } }
             }
             .sheet(isPresented:$all,onDismiss:reload) {
-                InstallView(batch:apps) { all = false }
+                InstallView(batch:apps.filter { !UserDefaults.standard.bool(forKey:"imported."+$0.id) }) { all = false }
             }
             .sheet(isPresented: $connection) { ConnectionView() }
             .sheet(isPresented: $help, onDismiss: { seenGuide = true }) {
@@ -127,7 +130,8 @@ struct Dashboard: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    if let first = apps.first { Countdown(app:first) }
+                    AnnouncementView()
+                    if let first = apps.first(where:{ !UserDefaults.standard.bool(forKey:"imported."+$0.id) }) { Countdown(app:first) }
                     Button { installer = true } label: {
                         Label(copying ? tr("Копирование…") : tr("Добавить IPA"),systemImage:"plus")
                             .font(.headline).foregroundStyle(.white).frame(maxWidth:.infinity).padding(16).actionGlass()
@@ -175,7 +179,7 @@ struct Dashboard: View {
                 Button { connection = true } label: { Label(tr("Проверить VPN"),systemImage:"network") }
                 Button { help = true } label: { Label(tr("Помощь"),systemImage:"questionmark") }
             }
-            .background(canvasColor.ignoresSafeArea())
+            .background((theme == "oled" ? Color.black : canvasColor).ignoresSafeArea())
             .confirmationDialog(tr("Убрать из списка?"),isPresented:Binding(get:{ hiding != nil },set:{ if !$0 { hiding = nil } }),presenting:hiding) { app in
                 Button(tr("Убрать из списка"),role:.destructive) {
                     AppPresence.remove(app.id,manual:true)
@@ -184,8 +188,9 @@ struct Dashboard: View {
                 Button(tr("Отмена"),role:.cancel) {}
             } message: { app in Text(tr("Для ")+app.name+tr(" отключатся напоминания и автообновление. Приложение и файл IPA останутся на телефоне.")) }
             .refreshable { reload(); await refreshIcons() }
-            .onAppear { reload(); if !seenGuide { help = true }; art = UIApplication.shared.alternateIconName ?? "" }
+            .onAppear { reload(); if !seenGuide { help = true }; restoreIcon() }
             .task(id: phase) {
+                if phase == .active { restoreIcon() }
                 if phase == .active && !installer && !all && renewal == nil && !spotify && !help {
                     reload()
                     try? await Task.sleep(for:.seconds(1))
@@ -228,6 +233,17 @@ struct Dashboard: View {
         let result = await Task.detached { PhoneBridge.shared.execute(url:nil,ports:ports,background:true,inventory:true) }.value
         reload()
         if result != 0 && !silent { error = tr("Не удалось сверить список. Включи VPN и потяни список вниз. Если приложение уже удалено, нажми «…» рядом с ним и выбери «Убрать из списка».") }
+    }
+    private func restoreIcon() {
+        guard !checkedIcon, phase == .active else { return }
+        checkedIcon = true
+        let app = UIApplication.shared
+        if !UserDefaults.standard.bool(forKey:"iconRecorded") && art.isEmpty {
+            art = app.alternateIconName ?? ""
+        }
+        UserDefaults.standard.set(true,forKey:"iconRecorded")
+        guard app.supportsAlternateIcons, (app.alternateIconName ?? "") != art, phase == .active else { return }
+        app.setAlternateIconName(art.isEmpty ? nil : art) { _ in }
     }
     private func reload() {
         let manager = FileManager.default
@@ -285,7 +301,9 @@ struct AppRow: View {
     private var details: some View {
         VStack(alignment:.leading,spacing:4) {
             Text(app.name).font(.headline).lineLimit(1).truncationMode(.tail)
-            remaining
+            if UserDefaults.standard.bool(forKey:"imported."+app.id) {
+                Text(AppLanguage.choose("Из копии","З копії","Restored")).font(.caption)
+            } else { remaining }
             Text(app.deadline.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(Locale(identifier:AppLanguage.current)))).font(.caption2).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }
     }

@@ -68,8 +68,10 @@ enum Renewals {
         return defaults.object(forKey:key) as? Date ?? .now
     }
 
+    static var automaticApps:[SignedApp] { apps.filter { !defaults.bool(forKey:"imported."+$0.id) } }
+
     static func schedule() {
-        guard enabled, let date = apps.map(due).min() else {
+        guard enabled, let date = automaticApps.map(due).min() else {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier:taskID)
             defaults.removeObject(forKey:"nextAttempt")
             defaults.set(false,forKey:"scheduleFailed")
@@ -117,7 +119,7 @@ enum Renewals {
 
     static func refresh() async {
         guard enabled else { return }
-        let pending = RenewalPlan.pending(apps,now:.now,due:due)
+        let pending = RenewalPlan.pending(automaticApps,now:.now,due:due)
         guard !pending.isEmpty else { schedule(); return }
         begin(pending.count)
         for item in pending {
@@ -154,7 +156,7 @@ enum Renewals {
         center.removePendingNotificationRequests(withIdentifiers:old)
         guard UserDefaults.standard.bool(forKey:"reminders") else { return }
         let now = Date.now
-        let alerts = apps.flatMap { item in RenewalPlan.reminders(item,now:now).map { (item,$0) } }
+        let alerts = automaticApps.flatMap { item in RenewalPlan.reminders(item,now:now).map { (item,$0) } }
         for (item,date) in alerts.sorted(by: { $0.1 < $1.1 }).prefix(60) {
             let content = UNMutableNotificationContent()
             content.title = tr("Пора обновить ") + item.name

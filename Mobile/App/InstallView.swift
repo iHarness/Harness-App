@@ -448,7 +448,7 @@ struct InstallView: View {
                     if !problem.isEmpty {
                         Section {
                             Text(problem).foregroundStyle(.orange)
-                            ReportIssue()
+                            ReportIssue(errorCode:Int32(lastError))
                             if [21,22,23,24,30,32,46].contains(lastError) {
                                 Button(lastError == 32 ? tr("Управлять сертификатами") : tr("Открыть настройки")) { settings = true }
                             }
@@ -511,7 +511,7 @@ struct InstallView: View {
                 }
             }
             .navigationTitle((!batch.isEmpty || renewal != nil) ? tr("Обновить") : spotify ? "Spotify" : tr("Добавить IPA")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { if !busy { Button(tr("Закрыть")) { dismiss() } } }.tint(.blue)
+            .toolbar { if !busy { Button(tr("Закрыть")) { dismiss() } } }.tint(.accentColor)
             .interactiveDismissDisabled(busy)
             .alert(AppLanguage.choose("Начать загрузку заново?","Почати завантаження знову?","Start over?"),isPresented:$restart) {
                 Button(tr("Отменить"),role:.cancel) {}

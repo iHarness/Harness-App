@@ -28,6 +28,15 @@ struct ReleaseTests {
         let edited = try envelope(bytes+Data([32]))
         precondition((try? PhoneRelease.validate(edited,publicKey:key.publicKey.rawRepresentation)) == nil)
         precondition((try? PhoneRelease.validate(envelope(bytes))) == nil)
-        print("Release integrity checks passed")
+        var object = try JSONSerialization.jsonObject(with:bytes) as! [String:Any]
+        object["channel"] = "beta"
+        let test = try JSONSerialization.data(withJSONObject:object)
+        let signed = try JSONEncoder().encode(["message":test,"signature":try key.signature(for:test)])
+        let pub = key.publicKey.rawRepresentation
+        precondition((try? PhoneRelease.validate(signed,publicKey:pub)) == nil)
+        precondition((try? PhoneRelease.validate(envelope(bytes),publicKey:pub,beta:true)) == nil)
+        let candidate = try PhoneRelease.validate(signed,publicKey:pub,beta:true)
+        precondition(candidate.tag == "v4.4.0-beta.47" && PhoneRelease.highKey(true) != PhoneRelease.highKey(false))
+        print("Release integrity and channel isolation checks passed")
     }
 }

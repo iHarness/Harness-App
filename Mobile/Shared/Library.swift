@@ -131,6 +131,7 @@ enum AppPresence {
     }
 
     static func restored(_ id:String, defaults:UserDefaults = .standard) {
+        defaults.removeObject(forKey:"imported."+id)
         defaults.removeObject(forKey:"absent."+id)
         defaults.removeObject(forKey:"hidden."+id)
     }
@@ -140,6 +141,7 @@ enum AppPresence {
               result[1].contains(own) else { return false }
         let present = Set(result[1])
         for id in result[0].dropFirst() where id != own {
+            if defaults.bool(forKey:"imported."+id) { continue }
             if present.contains(id) {
                 defaults.removeObject(forKey:"absent."+id)
             } else {

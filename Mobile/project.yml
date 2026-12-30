@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: "50"
-    MARKETING_VERSION: "4.6.0"
+    CURRENT_PROJECT_VERSION: "51"
+    MARKETING_VERSION: "4.7.0"
     CODE_SIGNING_ALLOWED: NO
     TARGETED_DEVICE_FAMILY: "1,2"
 targets:
@@ -26,10 +26,11 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Harness
-        CFBundleShortVersionString: "4.6.0"
-        CFBundleVersion: "50"
+        CFBundleShortVersionString: "4.7.0"
+        CFBundleVersion: "51"
         LSApplicationQueriesSchemes: [localdevvpn]
         NSSupportsLiveActivities: true
+        NSFaceIDUsageDescription: "Unlock Apple account and certificate management in Harness."
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [com.smokedevv.orbit.refresh]
         NSBonjourServices: ["_remotepairing._tcp"]
@@ -67,7 +68,7 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Harness
-        CFBundleShortVersionString: "4.6.0"
-        CFBundleVersion: "50"
+        CFBundleShortVersionString: "4.7.0"
+        CFBundleVersion: "51"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

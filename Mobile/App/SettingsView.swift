@@ -1,3 +1,4 @@
+import LocalAuthentication
 import SwiftUI
 
 struct SettingsView: View {
@@ -18,6 +19,56 @@ struct SettingsView: View {
     @State private var icon = UIApplication.shared.alternateIconName ?? ""
     @AppStorage("selectedArt") private var art = ""
     private let choices = [("",tr("Обычная")),("Winter",tr("Новый год")),("Anime",tr("Аниме")),("Dark",tr("Ночная")),("Minimal",tr("Минимализм")),("Glass",tr("Стекло")),("Midnight",tr("Полночь")),("OLED","OLED")]
+
+    @AppStorage("lockAccounts") private var lockAccounts = false
+    @Environment(\.scenePhase) private var phase
+    @State private var unlocked = false
+    @State private var auth:LAContext?
+    @AppStorage("appearance") private var theme = "system"
+
+    private func lock() {
+        auth?.invalidate()
+        auth = nil
+        unlocked = false
+        selected = nil
+        password = ""
+        loaded = false
+    }
+
+    private func authenticate(enable:Bool) {
+        guard auth == nil else { return }
+        let context = LAContext()
+        auth = context
+        let reason = AppLanguage.choose("Управление аккаунтом Apple","Керування акаунтом Apple","Manage your Apple account")
+        Task { @MainActor in
+            let ok = (try? await context.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:reason)) == true
+            guard context === auth else { return }
+            auth = nil
+            if ok {
+                lockAccounts = enable
+                unlocked = true
+                problem = ""
+            } else {
+                problem = AppLanguage.choose("Не удалось подтвердить вход. Проверь код-пароль iPhone.","Не вдалося підтвердити вхід. Перевір код допуску iPhone.","Could not verify. Check your iPhone passcode.")
+            }
+        }
+    }
+
+    @ViewBuilder private var protectedAccount:some View {
+        Section {
+            if lockAccounts && !unlocked {
+                Button { authenticate(enable:true) } label: {
+                    Label(AppLanguage.choose("Открыть аккаунт и сертификаты","Відкрити акаунт і сертифікати","Unlock account and certificates"),systemImage:"lock.fill")
+                }
+            } else {
+                Toggle(AppLanguage.choose("Защита аккаунта","Захист акаунта","Protect account"),isOn:Binding(get:{ lockAccounts },set:{ authenticate(enable:$0) }))
+                if lockAccounts { Button(AppLanguage.choose("Заблокировать","Заблокувати","Lock now")) { lock() } }
+            }
+        } footer: {
+            Text(AppLanguage.choose("Face ID или код iPhone защищает управление аккаунтом и сертификатами. Фоновое обновление продолжит работать.","Face ID або код iPhone захищає керування акаунтом і сертифікатами. Фонове поновлення працюватиме далі.","Face ID or your passcode protects account and certificate management. Background refresh remains available."))
+        }
+        if !lockAccounts || unlocked { accountSection; certificateSection }
+    }
 
     private func fetch(_ account: SavedAccount, save: Bool = false, remove: Certificate? = nil) {
         guard !busy else { return }
@@ -140,8 +191,13 @@ struct SettingsView: View {
                             Text("Русский").tag("ru")
                         }
                     }
-                    accountSection
-                    certificateSection
+                    AppearanceSettings()
+                    Section {
+                        NavigationLink { StorageView() } label: {
+                            Label(AppLanguage.choose("Копии и хранилище","Копії та сховище","Backups and storage"),systemImage:"externaldrive")
+                        }
+                    }
+                    protectedAccount
                     Section(tr("Подключение")) {
                         Button(tr("Проверить VPN")) { vpn = true }
                         Text((try? Vault.read(Vault.pairing)) == nil ? tr("Открой «Добавить IPA», чтобы связать iPhone с ПК.") : tr("Файл для связи с iPhone сохранён.")).foregroundStyle(.secondary)
@@ -157,6 +213,10 @@ struct SettingsView: View {
                 }
                 AuthorLink()
             }
+            .scrollContentBackground(theme == "oled" ? .hidden : .automatic)
+            .background(theme == "oled" ? Color.black : Color.clear)
+            .onDisappear { lock() }
+            .onChange(of:phase) { if phase == .background { lock() } }
             .onAppear {
                 if !busy {
                     saved = SavedAccount.load()?.email
@@ -164,7 +224,7 @@ struct SettingsView: View {
                     icon = UIApplication.shared.alternateIconName ?? ""
                 }
             }
-            .navigationTitle(tr("Настройки")).tint(.blue)
+            .navigationTitle(tr("Настройки"))
             .toolbar { if !busy && !embedded { Button(tr("Готово")) { dismiss() } } }
             .interactiveDismissDisabled(busy)
             .sheet(isPresented:$vpn) { ConnectionView() }
