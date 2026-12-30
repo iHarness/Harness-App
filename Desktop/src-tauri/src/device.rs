@@ -128,8 +128,10 @@ pub async fn set_selected_device(
     device: Option<DeviceInfo>,
 ) -> Result<(), AppError> {
     if device.is_none() {
-        let mut device_state = device_state.lock().unwrap();
-        *device_state = None;
+        if let Some(old) = cancel_state.lock().unwrap().take() {
+            old.cancel();
+        }
+        *device_state.lock().unwrap() = None;
         return Ok(());
     }
 
@@ -138,6 +140,7 @@ pub async fn set_selected_device(
     let token = tokio_util::sync::CancellationToken::new();
     {
         let mut guard = cancel_state.lock().unwrap();
+        *device_state.lock().unwrap() = None;
         if let Some(old) = guard.replace(token.clone()) {
             old.cancel();
         }
@@ -146,10 +149,11 @@ pub async fn set_selected_device(
     let pairing_result =
         pairing_file(&app, device.as_ref().unwrap(), &mut usbmuxd, token.clone()).await;
 
-    if !token.is_cancelled() {
-        let mut guard = cancel_state.lock().unwrap();
-        *guard = None;
+    let mut guard = cancel_state.lock().unwrap();
+    if token.is_cancelled() {
+        return Err(AppError::Canceled("Pairing".into()));
     }
+    *guard = None;
 
     let pairing = pairing_result?;
 
@@ -186,12 +190,15 @@ pub async fn get_provider_from_connection(
     connection: &mut UsbmuxdConnection,
 ) -> Result<UsbmuxdProvider, AppError> {
     let device = connection
-        .get_device(&device_info.udid)
-        .await
-        .map_err(|e| {
-            AppError::DeviceComsWithMessage("Failed to get device".into(), e.to_string())
-        })?;
-
-    let provider = device.to_provider(UsbmuxdAddr::from_env_var().unwrap(), "Orbit");
+        .get_devices().await
+        .map_err(|e| AppError::DeviceComsWithMessage("Failed to get device".into(), e.to_string()))?
+        .into_iter()
+        .find(|d| d.udid == device_info.udid && d.device_id == device_info.id &&
+            (device_info.connection_type != "USB" || matches!(&d.connection_type, Connection::Usb)))
+        .ok_or_else(|| AppError::DeviceComs("Онови список і вибери iPhone ще раз.".into()))?;
+    let addr = UsbmuxdAddr::from_env_var().map_err(|e| AppError::Usbmuxd(
+        "Invalid usbmuxd address".into(), e.to_string()
+    ))?;
+    let provider = device.to_provider(addr, "Harness");
     Ok(provider)
 }

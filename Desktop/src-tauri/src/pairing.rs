@@ -70,22 +70,47 @@ async fn generate_lockdown_plist(
     provider: &dyn IdeviceProvider,
     usbmuxd: &mut UsbmuxdConnection,
 ) -> Result<plist::Value, AppError> {
-    let mut pairing_file = usbmuxd.get_pair_record(&device.udid).await.map_err(|e| {
-        AppError::LockdownPairing(
-            "Failed to get pairing record for device".into(),
-            e.to_string(),
-        )
-    })?;
-
+    let trust_error = |e: IdeviceError| AppError::LockdownPairing(
+        "Розблокуй iPhone, підтвердь «Довіряти» й повтори вибір через USB.".into(),
+        e.to_string(),
+    );
+    let mut lc = LockdownClient::connect(provider).await.map_err(trust_error)?;
+    let existing = match usbmuxd.get_pair_record(&device.udid).await {
+        Ok(record) => match lc.start_session(&record).await {
+            Ok(_) => Some(record),
+            Err(IdeviceError::InvalidHostID) if device.connection_type == "USB" => None,
+            Err(e) => return Err(trust_error(e)),
+        },
+        Err(IdeviceError::UnexpectedResponse(reason))
+            if device.connection_type == "USB" && reason == "missing PairRecordData in pair record response" => None,
+        Err(e) => return Err(trust_error(e)),
+    };
+    let mut pairing_file = if let Some(record) = existing {
+        record
+    } else {
+        // Never replace another phone's record or retry over a network provider.
+        drop(lc);
+        let buid = usbmuxd.get_buid().await.map_err(trust_error)?;
+        lc = LockdownClient::connect(provider).await.map_err(trust_error)?;
+        let host = uuid::Uuid::new_v4().to_string().to_uppercase();
+        let fresh = tokio::time::timeout(
+            std::time::Duration::from_secs(90),
+            lc.pair(host, buid, Some("Harness")),
+        ).await.map_err(|_| AppError::DeviceComs(
+            "Час очікування минув. Розблокуй iPhone й підтвердь довіру до комп’ютера.".into()
+        ))?.map_err(trust_error)?;
+        drop(lc);
+        lc = LockdownClient::connect(provider).await.map_err(trust_error)?;
+        lc.start_session(&fresh).await.map_err(trust_error)?;
+        let actual = lc.get_value(Some("UniqueDeviceID"), None).await.map_err(trust_error)?;
+        if actual.as_string() != Some(device.udid.as_str()) {
+            return Err(AppError::DeviceComs("Вибери підключений iPhone ще раз.".into()));
+        }
+        usbmuxd.save_pair_record(&device.udid, fresh.clone().serialize().map_err(trust_error)?)
+            .await.map_err(trust_error)?;
+        fresh
+    };
     pairing_file.udid = Some(device.udid.clone());
-
-    let mut lc = LockdownClient::connect(provider).await.map_err(|e| {
-        AppError::DeviceComsWithMessage("Failed to connect to lockdown".into(), e.to_string())
-    })?;
-
-    lc.start_session(&pairing_file).await.map_err(|e| {
-        AppError::DeviceComsWithMessage("Failed to start lockdown session".into(), e.to_string())
-    })?;
 
     let is_apple_tv = lc
         .get_value(Some("ProductType"), None)
