@@ -6,13 +6,16 @@ on:
         description: macOS image
         type: choice
         default: xcode-27
-        options: [xcode-27, macos-26]
+        options: [xcode-27, macos-26, macos-15]
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: ${{ inputs.runner == 'macos-26' && 'macos-26' || 'xcode-27' }}
+    runs-on: ${{ inputs.runner == 'macos-15' && 'macos-15' || inputs.runner == 'macos-26' && 'macos-26' || 'xcode-27' }}
     steps:
+      - name: Use the iOS 26 SDK on the backup image
+        if: inputs.runner == 'macos-15'
+        run: echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
