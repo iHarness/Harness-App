@@ -19,7 +19,6 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          submodules: recursive
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
@@ -27,6 +26,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: Mobile/Probe
+          cache-workspace-crates: true
       - name: Install XcodeGen 2.49.1
         working-directory: ${{ runner.temp }}
         run: |
@@ -38,6 +38,7 @@ jobs:
       - run: bash Mobile/Tests/build-test.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
+          compression-level: 0
           name: OrbitTest
           path: |
             Mobile/Tests/OrbitTest.ipa
@@ -45,5 +46,6 @@ jobs:
       - run: ./Mobile/build.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
+          compression-level: 0
           name: Orbit
           path: Mobile/Orbit.ipa

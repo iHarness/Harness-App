@@ -7,6 +7,11 @@ on:
         type: choice
         default: both
         options: [both, linux, windows, ui]
+      pool:
+        description: Runner selection
+        type: choice
+        default: primary
+        options: [primary, backup]
 permissions:
   contents: read
 jobs:
@@ -30,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.target == 'linux' && '["ubuntu-22.04"]' || inputs.target == 'windows' && '["windows-latest"]' || '["ubuntu-22.04","windows-latest"]') }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ inputs.pool == 'backup' && (matrix.os == 'ubuntu-22.04' && 'ubuntu-24.04' || 'windows-2022') || matrix.os }}
     defaults:
       run:
         working-directory: Desktop
@@ -45,10 +50,14 @@ jobs:
         with:
           workspaces: Desktop/src-tauri
           cache-on-failure: false
+          key: ${{ inputs.pool == 'backup' && 'backup' || '' }}
       - if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf perl make
+          packages=(libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf perl make)
+          if ! dpkg-query -W -f='${db:Status-Status}\n' "${packages[@]}" 2>/dev/null | grep -cx installed | grep -qx "${#packages[@]}"; then
+            sudo timeout 180 apt-get -o Acquire::Retries=2 -o Acquire::https::Timeout=20 -o Acquire::http::Timeout=20 update
+            sudo apt-get install -y --no-install-recommends "${packages[@]}"
+          fi
       - if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
       - if: runner.os == 'Windows'
@@ -66,6 +75,7 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: Orbit-${{ runner.os }}
+          compression-level: 0
           if-no-files-found: error
           path: |
             Desktop/src-tauri/target/release/bundle/deb/*.deb
