@@ -121,7 +121,7 @@ struct StorageView:View {
             Text(words("Без аккаунтов, ключей и сопряжения. Копия не зашифрована. Выбранные IPA сохраняются целиком.","Без акаунтів, ключів і сполучення. Копія незашифрована. Вибрані IPA зберігаються повністю.","No accounts, keys or pairing records. Backups are unencrypted and include selected IPAs in full.")).font(.footnote).foregroundStyle(.secondary)
         }
     }
-    private var selection:some View {
+    @ViewBuilder private var selection:some View {
         Section {
             LabeledContent(words("Кеш IPA","Кеш IPA","IPA cache"),value:sizeText(inventory.bytes))
             LabeledContent(words("Дубликаты","Дублікати","Duplicates"),value:String(inventory.duplicates))
