@@ -27,7 +27,8 @@ struct Backup: Codable, Equatable {
     static func preferences(_ defaults:UserDefaults) -> [String:String] {
         var result = [String:String]()
         for (key,values) in allowed {
-            if let value = defaults.string(forKey:key), values.contains(value) { result[key] = value }
+            let value = defaults.string(forKey:key) ?? values[0]
+            if values.contains(value) { result[key] = value }
         }
         return result
     }

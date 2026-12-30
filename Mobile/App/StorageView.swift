@@ -97,12 +97,25 @@ struct StorageView:View {
             } catch { message = failure }
         }
     }
+    private func settingName(_ key:String) -> String {
+        switch key {
+        case "appearance": return words("Тема","Тема","Theme")
+        case "feedback": return words("Отклик","Відгук","Feedback")
+        case "accent": return words("Цвет","Колір","Accent")
+        case "selectedArt": return tr("Иконка Harness")
+        default: return words("Язык","Мова","Language")
+        }
+    }
     private func summary(_ backup:Backup) -> some View {
         Section(words("Состав копии","Склад копії","Backup contents")) {
             DisclosureGroup(tr("Приложения")+" · "+String(backup.apps.count)) {
                 ForEach(backup.apps,id:\.id) { Text($0.name) }
             }
-            Text(words("Язык, оформление и отклик","Мова, оформлення й відгук","Language, appearance and feedback"))
+            DisclosureGroup(words("Язык, оформление и отклик","Мова, оформлення й відгук","Language, appearance and feedback")) {
+                ForEach(backup.settings.keys.sorted(),id:\.self) { key in
+                    LabeledContent(settingName(key),value:backup.settings[key] == "" ? tr("Обычная") : backup.settings[key] ?? "")
+                }
+            }
             Text("IPA · "+String(backup.files.count)+" · "+sizeText(backup.files.reduce(Int64(0)){$0+$1.size}))
             ForEach(backup.files,id:\.digest) { Text($0.name).font(.caption) }
             Text(words("Без аккаунтов, ключей и сопряжения. Копия не зашифрована. Выбранные IPA сохраняются целиком.","Без акаунтів, ключів і сполучення. Копія незашифрована. Вибрані IPA зберігаються повністю.","No accounts, keys or pairing records. Backups are unencrypted and include selected IPAs in full.")).font(.footnote).foregroundStyle(.secondary)

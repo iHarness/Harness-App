@@ -29,11 +29,14 @@ struct Dashboard: View {
     @AppStorage("orbitGuide3") var seenGuide = false
     @State private var all = false
     @AppStorage("showRefreshAll") private var shortcut = false
+    private var installedApps:[SignedApp] {
+        apps.filter { !UserDefaults.standard.bool(forKey:"imported."+$0.id) }
+    }
     private func quickAction(_ refresh:Bool) {
         guard !installer, !all, !spotify, renewal == nil, !connection, !help, !picker else { return }
         selectedTab = 0
         reload()
-        if refresh { if !apps.isEmpty { all = true } }
+        if refresh { if !installedApps.isEmpty { all = true } }
         else { installer = true }
     }
     @AppStorage("selectedArt") private var art = ""
@@ -78,7 +81,7 @@ struct Dashboard: View {
                 InstallView(incoming:incoming) { installer = false; Task { try? await Task.sleep(for: .milliseconds(450)); picker = true } }
             }
             .sheet(isPresented:$all,onDismiss:reload) {
-                InstallView(batch:apps.filter { !UserDefaults.standard.bool(forKey:"imported."+$0.id) }) { all = false }
+                InstallView(batch:installedApps) { all = false }
             }
             .sheet(isPresented: $connection) { ConnectionView() }
             .sheet(isPresented: $help, onDismiss: { seenGuide = true }) {
@@ -131,7 +134,7 @@ struct Dashboard: View {
             ScrollView {
                 VStack(spacing: 18) {
                     AnnouncementView()
-                    if let first = apps.first(where:{ !UserDefaults.standard.bool(forKey:"imported."+$0.id) }) { Countdown(app:first) }
+                    if let first = installedApps.first { Countdown(app:first) }
                     Button { installer = true } label: {
                         Label(copying ? tr("Копирование…") : tr("Добавить IPA"),systemImage:"plus")
                             .font(.headline).foregroundStyle(.white).frame(maxWidth:.infinity).padding(16).actionGlass()
@@ -156,10 +159,15 @@ struct Dashboard: View {
                     HStack {
                         Text(tr("Мои приложения")).font(.title2.bold())
                         Spacer()
-                        if !apps.isEmpty { Button(tr("Обновить все")) { all = true }.font(.subheadline.bold()) }
+                        if !installedApps.isEmpty { Button(tr("Обновить все")) { all = true }.font(.subheadline.bold()) }
                     }
                     ForEach(apps) { item in
-                        AppRow(app:item,renew:{ renewal = item },hide:{ hiding = item })
+                        AppRow(app:item,renew:{
+                            if UserDefaults.standard.bool(forKey:"imported."+item.id) {
+                                incoming = LocalFiles.source(id:item.id)
+                                installer = true
+                            } else { renewal = item }
+                        },hide:{ hiding = item })
                     }
                     if let synced {
                         Text(tr("Синхронизация с ПК · ") + DisplayDate.string(synced))
@@ -256,7 +264,7 @@ struct Dashboard: View {
         }
         apps = list.sorted { $0.expiry < $1.expiry }
         synced = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        guard let shared = Library.shared, let data = try? JSONEncoder().encode(apps),
+        guard let shared = Library.shared, let data = try? JSONEncoder().encode(installedApps),
               (try? Data(contentsOf: shared)) != data else { return }
         do {
             try data.write(to: shared, options: .atomic)
@@ -309,7 +317,7 @@ struct AppRow: View {
     }
     private var actions: some View {
         HStack(spacing:4) {
-            Button(tr("Обновить"),action:renew)
+            Button(UserDefaults.standard.bool(forKey:"imported."+app.id) ? AppLanguage.choose("Установить","Встановити","Install") : tr("Обновить"),action:renew)
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)
                 .font(.subheadline.bold()).lineLimit(1).fixedSize()
                 .frame(minHeight:44)

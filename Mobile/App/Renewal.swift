@@ -145,7 +145,7 @@ enum Renewals {
     }
 
     @MainActor static func publishLibrary() {
-        guard let shared = Library.shared, let data = try? JSONEncoder().encode(apps) else { return }
+        guard let shared = Library.shared, let data = try? JSONEncoder().encode(automaticApps) else { return }
         do { try data.write(to:shared,options:.atomic); WidgetCenter.shared.reloadAllTimelines() }
         catch { return }
     }
