@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import i18n from "./i18next";
 
 let running = false;
-export async function checkForUpdates(manual: boolean, busy: () => boolean, lock: (value:boolean) => void) {
-  if (running || busy()) return;
+export async function checkForUpdates(manual: boolean, busy: () => boolean, lock: (value:boolean) => void, announce: (version:string) => void) {
+  if (running || (manual && busy())) return;
   running = true;
   let locked = false;
   const id = "harness-update";
@@ -14,12 +14,13 @@ export async function checkForUpdates(manual: boolean, busy: () => boolean, lock
   try {
     const update = await check({timeout: 20000});
     if (manual) toast.dismiss(id);
+    announce(update?.version ?? "");
     if (!update) {
       if (manual) toast.success(i18n.t("harness.latest"));
       return;
     }
     try {
-      if (busy() || !(await ask(i18n.t("update.new_version_available",{version:update.version}),{title:"Harness"})) || busy()) return;
+      if (!manual || busy() || !(await ask(i18n.t("update.new_version_available",{version:update.version}),{title:"Harness"})) || busy()) return;
       lock(true);
       locked = true;
       let size = 0, bytes = 0;

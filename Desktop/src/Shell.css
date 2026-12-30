@@ -44,14 +44,14 @@
 .num{display:grid;place-items:center;width:33px;height:33px;flex:none;border-radius:50%;background:#ffffff0c;border:1px solid #ffffff14;font-size:15px;color:#bdc8dd}
 .is-open .num{background:#2373ed;color:white}
 .passed .num{background:#35d89820;color:#5ae0ae}
-.step-body{padding:0 24px 23px 68px;color:#cfdaec;overflow-wrap:anywhere}
+.step-body{padding:12px 24px 23px 68px;color:#cfdaec;overflow-wrap:anywhere}
 .step-body h2:first-child{display:none}
 .step-body .credentials-container{gap:12px}
 .shell input:not([type=checkbox]),.shell .card{background:#0f1521;border-color:#ffffff1c}
 .shell .credentials button[type=submit],.shell .install-orbit:not(:disabled){background:#1965dd;color:white;border-color:#4790ff}
 .shell .install-orbit:hover:not(:disabled){background:#2476ee}
 .surface button{font-size:14px;background:#293349;border-color:#ffffff14}
-.surface button:hover:not(:disabled){background:#344161;border-color:#7ea9ff}
+.surface button:not(.step-title):hover:not(:disabled){background:#344161;border-color:#7ea9ff}
 .shell .step-body .credentials-container>button:last-child{width:fit-content;padding:9px 22px}
 .shell .new-login,.shell .credentials{max-width:510px}
 .shell .first-setup,.shell .renewal{font-size:14px;color:#c3cee4}
@@ -85,3 +85,10 @@
 .shell .settings-buttons .danger{color:#ff9794}
 .shell input[type=checkbox]{accent-color:#498aff;width:16px;height:16px}
 .shell .rail button:hover{color:white}
+
+.shell .stepbox.is-open .step-title{border-radius:20px 20px 0 0}
+.shell .step-title:focus-visible{outline:2px solid #85b9ff;outline-offset:-4px}
+.shell .release-banner{display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:#1b3156;border:1px solid #426aa6;padding:14px 18px;border-radius:18px;margin-bottom:18px}
+.release-banner strong{flex:1 1 220px;overflow-wrap:anywhere}
+.shell .release-banner button{padding:9px 15px;border-radius:20px}
+.shell .release-banner button:first-of-type{background:#1d61cf;color:white}

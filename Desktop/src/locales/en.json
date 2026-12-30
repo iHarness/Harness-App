@@ -1,5 +1,8 @@
 {
   "v5": {
+    "newRelease": "New version available · Harness {{version}}",
+    "installUpdate": "Update",
+    "later": "Later",
     "home": "Get started",
     "ipa": "IPA files",
     "tools": "Manage",

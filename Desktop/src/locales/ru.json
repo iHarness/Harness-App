@@ -1,5 +1,8 @@
 {
   "v5": {
+    "newRelease": "Доступна новая версия Harness {{version}}",
+    "installUpdate": "Обновить",
+    "later": "Позже",
     "home": "Начало",
     "ipa": "Файлы IPA",
     "tools": "Управление",

@@ -192,16 +192,31 @@ function App() {
   }, [setup, selectedDevice?.udid, selectedDevice?.id, loggedInAs]);
   const occupied = useRef(false);
   occupied.current = Boolean(setup === "waiting" || operationState || syncing || openModal || updating);
+  const [release,setRelease] = useState("");
+  const [dismissed,setDismissed] = useState("");
   const checkVersion = useCallback((manual:boolean) => {
     void checkForUpdates(manual,()=>occupied.current || inProgress.current,(value)=>{
       inProgress.current = value;
       setUpdating(value);
-    });
+    },setRelease);
   },[]);
   useEffect(()=>{
-    const first = window.setTimeout(()=>checkVersion(false),5000);
-    const timer = window.setInterval(()=>checkVersion(false),12*60*60*1000);
-    return ()=>{window.clearTimeout(first);window.clearInterval(timer)};
+    let last = 0;
+    const refresh = () => {
+      if (Date.now() - last < 60000) return;
+      last = Date.now();
+      checkVersion(false);
+    };
+    refresh();
+    const online = () => checkVersion(false);
+    window.addEventListener("focus",refresh);
+    window.addEventListener("online",online);
+    const timer = window.setInterval(refresh,12*60*60*1000);
+    return ()=>{
+      window.removeEventListener("focus",refresh);
+      window.removeEventListener("online",online);
+      window.clearInterval(timer);
+    };
   },[checkVersion]);
   const [fetchingMobile,setFetchingMobile] = useState(false);
   const installOrbit = useCallback(async (renew = false) => {
@@ -407,6 +422,11 @@ function App() {
             <i className={selectedDevice?"lit":""}/>{selectedDevice?.name || t("v5.noPhone")}
           </button>
         </div>
+        {release && dismissed!==release && <div className="release-banner" role="status">
+          <strong>{t("v5.newRelease",{version:release})}</strong>
+          <button disabled={blocked} onClick={()=>checkVersion(true)}>{t("v5.installUpdate")}</button>
+          <button onClick={()=>setDismissed(release)}>{t("v5.later")}</button>
+        </div>}
         <section hidden={page!=="home"}>
           <div className="welcome">
             <div><h1>{t(finished?"v5.done":"v5.welcome")}</h1>
