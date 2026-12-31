@@ -1171,7 +1171,8 @@ fn main_info(path: &Path, limit: usize) -> Option<Vec<u8>> {
     let mut found = None;
     for i in 0..archive.len() {
         let item = archive.by_index(i).ok()?;
-        let mut parts = item.name().ok()?.split('/');
+        let path = item.name().ok()?;
+        let mut parts = path.split('/');
         if parts.next() != Some("Payload")
             || !parts.next()?.ends_with(".app")
             || parts.next() != Some("Info.plist") || parts.next().is_some() { continue; }
