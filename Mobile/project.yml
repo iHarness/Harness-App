@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: "57"
-    MARKETING_VERSION: "5.1.1"
+    CURRENT_PROJECT_VERSION: "58"
+    MARKETING_VERSION: "5.2.0"
     CODE_SIGNING_ALLOWED: NO
     TARGETED_DEVICE_FAMILY: "1,2"
 targets:
@@ -26,8 +26,8 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Harness
-        CFBundleShortVersionString: "5.1.1"
-        CFBundleVersion: "57"
+        CFBundleShortVersionString: "5.2.0"
+        CFBundleVersion: "58"
         LSApplicationQueriesSchemes: [localdevvpn]
         NSSupportsLiveActivities: true
         NSFaceIDUsageDescription: "Unlock Apple account and certificate management in Harness."
@@ -68,7 +68,7 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Harness
-        CFBundleShortVersionString: "5.1.1"
-        CFBundleVersion: "57"
+        CFBundleShortVersionString: "5.2.0"
+        CFBundleVersion: "58"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

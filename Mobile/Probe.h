@@ -9,3 +9,4 @@ int32_t orbit_certificates(const char *email, const char *password, const char *
 int32_t orbit_key_matches(const uint8_t *key,int32_t k,const uint8_t *cert,int32_t c);
 int32_t orbit_discover(uint16_t *ports, int32_t capacity);
 int32_t orbit_validate_ipa(const char *path);
+int32_t harness_ipa_info(const char *path, uint8_t *output, int32_t capacity);

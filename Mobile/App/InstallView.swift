@@ -29,11 +29,14 @@ struct InstallView: View {
     @State private var done = Set<String>()
     var spotify = false
     var incoming: URL? = nil
-    @State private var pending = DirectDownload.pending
-    @State private var restart = false
-    @State private var bytes: Int64 = 0
-    @State private var total: Int64?
-    @State private var speed = 0.0
+    @ObservedObject private var downloads = IPADownloads.shared
+    var catalogRelease:Catalog.Release? = nil
+    private func origin(_ file:URL) -> String? {
+        if file == incoming, let catalogRelease { return catalogRelease.url.host }
+        if file == Transfer.file { return "files.catbox.moe" }
+        guard let data = try? Vault.read("ipa.origin."+file.deletingLastPathComponent().lastPathComponent) else { return nil }
+        return String(data:data,encoding:.utf8)
+    }
 
     @StateObject private var progress = InstallProgress()
     private var liveStatus: InstallActivity.ContentState? {
@@ -41,7 +44,6 @@ struct InstallView: View {
         let text = !fetch.stage.isEmpty ? fetch.stage : !downloadStage.isEmpty ? downloadStage : stage
         var value:Int?
         if fetch.stage == tr("Загружаем Spotify") { value = fetch.bytes * 100 / Transfer.size }
-        else if !downloadStage.isEmpty, let total, total > 0 { value = Int(100 * Double(bytes) / Double(total)) }
         else if bridge.stage == 8 { value = Int(bridge.percent) }
         return .init(stage:text,percent:value.map { min(100,max(0,$0))/5*5 })
     }
@@ -119,35 +121,6 @@ struct InstallView: View {
     @State private var advanced = false
     @State private var deleting: URL?
     @State private var link = ""
-    @State private var request: Task<Void,Never>?
-    private func downloadIPA() {
-        guard !busy, link.utf8.count < 4096, let url = URL(string:link.trimmingCharacters(in:.whitespacesAndNewlines)),
-              url.scheme?.lowercased() == "https", url.host != nil, url.user == nil, url.password == nil else {
-            problem = tr("Вставь прямую HTTPS-ссылку на IPA."); return
-        }
-        busy = true; downloadStage = tr("Загружаем IPA на iPhone"); problem = ""; lastError = 0
-        bytes = 0; total = nil; speed = 0
-        request = Task {
-            defer { busy = false; downloadStage = ""; request = nil; pending = DirectDownload.pending }
-            do {
-                let transfer = DirectDownload(url) { n,size,rate in
-                    Task { @MainActor in
-                        if n < 0 { downloadStage = tr("Проверяем сохранённый файл"); request = nil }
-                        else { bytes = n; total = size; speed = rate }
-                    }
-                }
-                file = try await transfer.run()
-                files = LocalFiles.list(); link = ""
-            } catch DirectDownload.Failure.restart {
-                restart = true
-            } catch {
-                if !Task.isCancelled {
-                    problem = (error as? CocoaError)?.code == .fileWriteOutOfSpace ? explain(37) :
-                       tr("Проверь прямую ссылку на IPA, свободное место и доступ Harness к сотовым данным.")
-                }
-            }
-        }
-    }
     @State private var queued = false
 
     @Environment(\.dismiss) private var dismiss
@@ -364,9 +337,13 @@ struct InstallView: View {
         if spotify && file == nil {
             Section {
                 Label("Spotify Reincarnated", systemImage:"music.note").font(.title3.bold())
+                if !saved { IPASlots() }
+                if !saved { Text(AppLanguage.choose("Требования к iOS неизвестны","Вимоги до iOS невідомі","iOS requirements unknown")).font(.footnote) }
                 Text(saved ? tr("Сохранено на iPhone · повторная загрузка не нужна") : tr("Patched 7.5.1 · 143 МБ · можно через 4G/5G")).foregroundStyle(.secondary)
-                if ready {
-                    Button(saved ? tr("Установить") : tr("Загрузить и установить")) { run(Transfer.file) }.font(.headline)
+                if saved {
+                    IPAReview(file:Transfer.file,source:origin(Transfer.file),ready:ready) { run(Transfer.file) }
+                } else if ready {
+                    Button(tr("Загрузить и установить")) { run(Transfer.file) }.font(.headline)
                 }
                 if !saved {
                     Button(partial ? tr("Продолжить загрузку без VPN") : tr("Только скачать без VPN")) { saveSpotify(onPC:false) }
@@ -377,25 +354,13 @@ struct InstallView: View {
             Section {
                 if let file, renewal == nil {
                     Label(file.lastPathComponent,systemImage:"checkmark.circle")
-                    if ready { Button(tr("Установить на iPhone")) { run(file) }.font(.headline) }
+                    IPAReview(file:file,source:origin(file),ready:ready,expected:file == incoming ? catalogRelease : nil) { run(file) }.id(file)
                 }
                 Button { pairingPicker = false; picker = true } label: {
                     Label(file == nil ? tr("Выбрать IPA в Файлах") : tr("Выбрать другой IPA"),systemImage:"doc.badge.plus")
                 }
             } footer: { Text(tr("Файл останется в Harness даже после ошибки. Устанавливай только приложения из знакомых источников.")) }
-            if let pending {
-                Section {
-                    Text(pending.host ?? "IPA").foregroundStyle(.secondary)
-                    Button(AppLanguage.choose("Продолжить загрузку","Продовжити завантаження","Resume download")) {
-                        link = pending.absoluteString; downloadIPA()
-                    }
-                }
-            }
-            DisclosureGroup(tr("Скачать IPA по ссылке")) {
-                TextField("https://…",text:$link).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button(tr("Скачать на iPhone")) { downloadIPA() }.disabled(link.isEmpty)
-                Text(tr("Скачивание работает без ПК и VPN. Возможен расход мобильного трафика.")).font(.footnote)
-            }
+            DownloadsPanel(downloads:downloads,link:$link)
             if !files.isEmpty {
                 Section(tr("На этом iPhone")) {
                     ForEach(files,id:\.self) { item in
@@ -452,9 +417,6 @@ struct InstallView: View {
                         if fetch.stage == tr("Загружаем Spotify") {
                             DownloadMeter(bytes:Int64(fetch.bytes),total:Int64(Transfer.size),speed:fetch.speed*1e6)
                             Button(tr("Пауза")) { fetch.cancel() }
-                        } else if let request {
-                            DownloadMeter(bytes:bytes,total:total,speed:speed)
-                            Button(tr("Пауза")) { request.cancel() }
                         } else { ProgressView() }
                     }
                 } else if queued {
@@ -555,14 +517,6 @@ struct InstallView: View {
             .navigationTitle((!batch.isEmpty || renewal != nil) ? tr("Обновить") : spotify ? "Spotify" : tr("Добавить IPA")).navigationBarTitleDisplayMode(.inline)
             .toolbar { if !busy { Button(tr("Закрыть")) { dismiss() } } }.tint(.accentColor)
             .interactiveDismissDisabled(busy)
-            .alert(AppLanguage.choose("Начать загрузку заново?","Почати завантаження знову?","Start over?"),isPresented:$restart) {
-                Button(tr("Отменить"),role:.cancel) {}
-                Button(AppLanguage.choose("Начать заново","Почати знову","Start over"),role:.destructive) {
-                    DirectDownload.clear(); pending = nil; downloadIPA()
-                }
-            } message: {
-                Text(AppLanguage.choose("Файл изменился или сервер не поддерживает продолжение. Уже скачанная часть будет удалена.","Файл змінився або сервер не підтримує продовження. Завантажену частину буде видалено.","The file changed or this server cannot resume. Starting over deletes the partial download."))
-            }
             .sheet(isPresented:$settings,onDismiss:{ account = SavedAccount.load()?.email; problem = "" }) { SettingsView() }
             .sheet(isPresented:$vpn,onDismiss:afterRepair) { connectionSheet }
             .onChange(of:bridge.stage) { _, stage in
@@ -582,9 +536,16 @@ struct InstallView: View {
             }
             .onAppear {
                 discovery.start()
-                if !initialized, let incoming { file = incoming }
+                if !initialized, let incoming {
+                    if incoming.isFileURL { file = incoming }
+                    else { link = incoming.absoluteString }
+                }
                 if !initialized, let renewal { file = LocalFiles.source(id:renewal.id) }
                 initialized = true
+            }
+            .onChange(of:downloads.saved) { _, url in
+                files = LocalFiles.list()
+                if let url, !busy, file == nil, renewal == nil, batch.isEmpty, !spotify { file = url }
             }
             .onChange(of:liveStatus) { _, status in progress.display(status) }
             .onDisappear { progress.display(nil); discovery.stop(); if !usb.isEmpty { Vault.clearRequest() } }

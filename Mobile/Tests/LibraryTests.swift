@@ -11,6 +11,24 @@ struct LibraryTests {
         precondition(DownloadPolicy.total("bytes 5-9/10",offset:5,previous:10) == 10)
         precondition(DownloadPolicy.total("bytes 0-9/10",offset:5,previous:10) == nil)
         precondition(DownloadPolicy.total("bytes 5-9/10",offset:5,previous:11) == nil)
+        let firstURL = "https://example.org/app.ipa?build=2"
+        let batch = firstURL+"\nhttps://example.org/b.ipa\nhttps://example.org/c.ipa"
+        precondition(DownloadPolicy.links(batch)?.count == 3)
+        precondition(DownloadPolicy.links(batch+"\nhttps://example.org/d.ipa") == nil)
+        precondition(DownloadPolicy.links(firstURL+"\n"+firstURL) == nil)
+        for invalid in ["http://example.org/x", "file:///tmp/test", "https://user:pass@example.org/", "", "https://"] {
+            precondition(DownloadPolicy.source(invalid) == nil)
+        }
+        let system = OperatingSystemVersion(majorVersion:17,minorVersion:4,patchVersion:0)
+        precondition(DownloadPolicy.compatible("17.4",system:system) == true)
+        precondition(DownloadPolicy.compatible("17.4.1",system:system) == false)
+        precondition(DownloadPolicy.compatible("17.10",system:system) == false)
+        precondition(DownloadPolicy.compatible("17..1",system:system) == nil)
+        precondition(DownloadPolicy.compatible(nil,system:system) == nil)
+        precondition(DownloadPolicy.freeEstimate(personal:true,installed:["own","other"]) == 1)
+        precondition(DownloadPolicy.freeEstimate(personal:false,installed:["own"]) == nil)
+        precondition(DownloadPolicy.freeEstimate(personal:true,installed:["own","a","b","c"]) == 0)
+        print("IPA URL batches, iOS requirements and slot estimates passed")
         let record = try PropertyListSerialization.data(fromPropertyList:["UDID":"deviceA"],format:.binary,options:0)
         precondition(InstallationDevice.verified(pair:record,profile:["ProvisionedDevices":["deviceB","deviceA"]]) == "deviceA")
         precondition(InstallationDevice.verified(pair:record,profile:["ProvisionedDevices":["deviceB"]]).isEmpty)

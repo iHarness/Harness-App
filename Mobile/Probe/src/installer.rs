@@ -1101,6 +1101,8 @@ mod tests {
         }
         zip.finish().unwrap();
         assert!(valid_download(&path).unwrap());
+        assert_eq!(main_info(&path, 4096).unwrap(), &info[..]);
+        assert!(main_info(&path, 12).is_none());
         let app = unpack(&path, dir.path()).unwrap();
         assert!(app.join("Test").exists());
         assert!(!app.join("Watch").exists());
@@ -1157,5 +1159,40 @@ pub unsafe extern "C" fn orbit_validate_ipa(path: *const std::os::raw::c_char) -
     std::panic::catch_unwind(|| {
         let Ok(path) = (unsafe { std::ffi::CStr::from_ptr(path) }).to_str() else { return 0 };
         i32::from(valid_download(Path::new(path)).unwrap_or(false))
+    }).unwrap_or(0)
+}
+
+// Read only the root application manifest. Extensions and Watch bundles
+// must never determine the name or compatibility of the selected app.
+fn main_info(path: &Path, limit: usize) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut archive = zip::ZipArchive::new(File::open(path).ok()?).ok()?;
+    if archive.len() > 100_000 { return None; }
+    let mut found = None;
+    for i in 0..archive.len() {
+        let item = archive.by_index(i).ok()?;
+        let mut parts = item.name().ok()?.split('/');
+        if parts.next() != Some("Payload")
+            || !parts.next()?.ends_with(".app")
+            || parts.next() != Some("Info.plist") || parts.next().is_some() { continue; }
+        if found.is_some() || item.is_symlink() || item.size() > limit as u64 { return None; }
+        let size = item.size() as usize;
+        let mut bytes = Vec::with_capacity(size);
+        item.take(size as u64 + 1).read_to_end(&mut bytes).ok()?;
+        if bytes.len() != size { return None; }
+        found = Some(bytes);
+    }
+    found
+}
+
+// SAFETY: caller owns the NUL-terminated path and a writable buffer of capacity bytes.
+#[no_mangle]
+pub unsafe extern "C" fn harness_ipa_info(path: *const std::os::raw::c_char, output: *mut u8, capacity: i32) -> i32 {
+    if path.is_null() || output.is_null() || !(1..=4_194_304).contains(&capacity) { return 0; }
+    std::panic::catch_unwind(|| {
+        let Ok(path) = (unsafe { std::ffi::CStr::from_ptr(path) }).to_str() else { return 0 };
+        let Some(data) = main_info(Path::new(path),capacity as usize) else { return 0 };
+        unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(),output,data.len()) };
+        data.len() as i32
     }).unwrap_or(0)
 }

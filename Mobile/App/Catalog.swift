@@ -32,20 +32,7 @@ struct Catalog: Codable {
             }
             guard hash.finalize().map({String(format:"%02x",$0)}).joined() == sha256 else { throw URLError(.cannotDecodeContentData) }
         }
-        func download() async throws -> URL {
-            if let cached = LocalFiles.list().first(where: { $0.deletingLastPathComponent().lastPathComponent == sha256 }) {
-                try verify(cached)
-                return cached
-            }
-            let (file,response) = try await URLSession.shared.download(from:url)
-            defer { try? FileManager.default.removeItem(at:file) }
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-                  http.url?.scheme == "https", ["github.com","release-assets.githubusercontent.com","objects.githubusercontent.com"].contains(http.url?.host ?? "") else { throw URLError(.badServerResponse) }
-            try verify(file)
-            let saved = try LocalFiles.save(file,asName:url.lastPathComponent)
-            try verify(saved)
-            return saved
-        }
+
     }
     let revision:Int
     let items:[Item]

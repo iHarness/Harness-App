@@ -116,19 +116,30 @@ private struct CatalogDetail:View {
     @State private var pending:Catalog.Release?
     @State private var loading:String?
     @State private var problem = false
+    @State private var downloaded:Catalog.Release?
     @State private var file:URL?
     @State private var show = false
     @State private var download:Task<Void,Never>?
-    private func fetch(_ release:Catalog.Release) {
+    @State private var restart:Catalog.Release?
+    @State private var meter:(Int64,Int64?,Double) = (0,nil,0)
+    private func fetch(_ release:Catalog.Release, reset:Bool = false) {
         guard loading == nil else { return }
+        meter = (0,Int64(release.size),0)
         loading = release.id
         problem = false
         download = Task {
             defer { loading = nil; download = nil }
             do {
-                file = try await release.download()
+                file = try await CatalogTransfer.download(release,reset:reset) { n,size,speed in
+                    Task { @MainActor in
+                        if loading == release.id { meter = (n,size,speed) }
+                    }
+                }
+                downloaded = release
                 try Task.checkCancellation()
                 show = true
+            } catch DirectDownload.Failure.restart {
+                if !Task.isCancelled { restart = release }
             } catch { problem = !Task.isCancelled }
         }
     }
@@ -136,6 +147,7 @@ private struct CatalogDetail:View {
         List {
             Section {
                 Text(item.summary)
+                IPASlots()
                 Link(item.author+" · "+item.repo,destination:item.source)
                 if let installed { Text(labelText("Установлено ","Встановлено ","Installed ")+installed.version) }
             }
@@ -158,7 +170,8 @@ private struct CatalogDetail:View {
                         Text(release.notes).font(.subheadline)
                         Text(ByteCountFormatter.string(fromByteCount:Int64(release.size),countStyle:.file)).foregroundStyle(.secondary)
                         if loading == release.id {
-                            ProgressView()
+                            if meter.0 < 0 { ProgressView(tr("Проверяем сохранённый файл")) }
+                            else { DownloadMeter(bytes:meter.0,total:meter.1,speed:meter.2) }
                             Button(tr("Отменить")) { download?.cancel() }
                         } else if release.compatible {
                             Button(labelText("Скачать IPA","Завантажити IPA","Download IPA")) {
@@ -175,8 +188,31 @@ private struct CatalogDetail:View {
             Button(labelText("Продолжить","Продовжити","Continue")) { fetch(release) }
             Button(tr("Отменить"),role:.cancel) {}
         }
-        .sheet(isPresented:$show,onDismiss:{ file = nil }) {
-            InstallView(incoming:file) { show = false }
+        .alert(labelText("Заменить незавершённую загрузку каталога?","Замінити незавершене завантаження каталогу?","Replace the partial catalog download?"),isPresented:Binding(get:{ restart != nil },set:{ if !$0 { restart = nil } }),presenting:restart) { release in
+            Button(tr("Отменить"),role:.cancel) {}
+            Button(labelText("Начать заново","Почати заново","Start over"),role:.destructive) { fetch(release,reset:true) }
         }
+        .sheet(isPresented:$show,onDismiss:{ file = nil }) {
+            InstallView(incoming:file,catalogRelease:downloaded) { show = false }
+        }
+    }
+}
+
+// A dedicated slot keeps a catalog partial bound to catalog verification.
+// A failed catalog transfer must never resume as an unverified direct link.
+@MainActor private enum CatalogTransfer {
+    static var active = false
+    static func download(_ release:Catalog.Release,reset:Bool,
+                         progress:@escaping @Sendable (Int64,Int64?,Double)->Void) async throws -> URL {
+        guard !active else { throw URLError(.resourceUnavailable) }
+        active = true
+        defer { active = false }
+        if let cached = LocalFiles.list().first(where: { $0.deletingLastPathComponent().lastPathComponent == release.sha256 }) {
+            try await Task.detached { try release.verify(cached) }.value
+            return cached
+        }
+        let slot = DirectDownload.Slot(index:3)
+        if reset { slot.clear() }
+        return try await DirectDownload(release.url,slot:slot,catalog:release,progress:progress).run()
     }
 }

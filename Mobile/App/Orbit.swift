@@ -59,6 +59,11 @@ struct Dashboard: View {
     @State private var renewal: SignedApp?
     @State private var installer = false
     @State private var incoming: URL?
+    @ObservedObject private var inbox = IPAInbox.shared
+    private var canImport:Bool {
+        phase == .active && !installer && !spotify && !all && renewal == nil && !connection &&
+        !help && !picker && !directPicker && !loginSheet && !setup
+    }
     @State private var spotify = false
     @State private var picker = false
     @State private var copying = false
@@ -129,6 +134,15 @@ struct Dashboard: View {
             }
             .onChange(of:shortcut, initial:true) {
                 if shortcut { shortcut = false; quickAction(true) }
+            }
+            .task(id:canImport ? inbox.item : nil) {
+                guard canImport, let url = inbox.item else { return }
+                try? await Task.sleep(for:.milliseconds(400))
+                guard !Task.isCancelled, canImport, inbox.item == url else { return }
+                incoming = url
+                inbox.item = nil
+                selectedTab = 0
+                installer = true
             }
             .onOpenURL { url in
                 if url.scheme == "orbit-library", url.host == "refresh" || url.host == "add" {

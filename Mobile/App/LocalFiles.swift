@@ -56,12 +56,14 @@ enum LocalFiles {
         try out.synchronize()
         let key = hash.finalize().map { String(format:"%02x",$0) }.joined()
         let folder = directory.appendingPathComponent(key,isDirectory:true)
-        if fm.fileExists(atPath:folder.path) {
+        // A second transfer may finish with identical bytes under a different name.
+        do { try fm.moveItem(at:tmp,to:folder) }
+        catch {
+            guard fm.fileExists(atPath:folder.path) else { throw error }
             let names = try fm.contentsOfDirectory(atPath:folder.path)
             guard let existing = names.first(where: { $0.lowercased().hasSuffix(".ipa") }) else { throw CocoaError(.fileReadCorruptFile) }
             return folder.appendingPathComponent(existing,isDirectory:false)
         }
-        try fm.moveItem(at:tmp,to:folder)
         return folder.appendingPathComponent(dest.lastPathComponent,isDirectory:false)
     }
 }
