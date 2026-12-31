@@ -5,6 +5,8 @@ build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 # Swift tests and Cargo use separate build directories. Require both before packaging.
 swift_checks() {
+    swiftc App/ConnectionPlan.swift Tests/ConnectionTests.swift -o "$build/connection-tests"
+    "$build/connection-tests"
     swiftc Shared/L10n.swift Shared/DownloadPolicy.swift Shared/Library.swift Tests/LibraryTests.swift -o "$build/library-tests"
     "$build/library-tests"
     swiftc Shared/SetupPacket.swift Tests/SetupTests.swift -o "$build/setup-tests"

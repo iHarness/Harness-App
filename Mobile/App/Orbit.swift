@@ -208,7 +208,7 @@ struct Dashboard: View {
                         }
                         shortcutRow(tr("Выбрать IPA в Файлах"),symbol:"folder.fill",color:.indigo) { directPicker = true }
                         Divider().padding(.leading,70)
-                        shortcutRow(tr("Проверить VPN"),symbol:"network",color:.teal) { connection = true }
+                        shortcutRow(ConnectionView.repairTitle,symbol:"network",color:.teal) { connection = true }
                         if !queue.isEmpty {
                             Divider().padding(.leading,70)
                             shortcutRow(tr("Ждут установки") + " · " + String(queue.count),symbol:"clock",color:.orange) { selectedTab = 3 }
@@ -313,7 +313,7 @@ struct Dashboard: View {
             .navigationTitle(tr("Мои приложения"))
             .searchable(text:$search)
             .toolbar {
-                Button { connection = true } label: { Label(tr("Проверить VPN"),systemImage:"network") }
+                Button { connection = true } label: { Label(ConnectionView.repairTitle,systemImage:"network") }
                 Button { help = true } label: { Label(tr("Помощь"),systemImage:"questionmark") }
             }
             .background((theme == "oled" ? Color.black : canvasColor).ignoresSafeArea())

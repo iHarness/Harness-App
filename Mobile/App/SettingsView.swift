@@ -240,7 +240,7 @@ struct SettingsView: View {
                 NavigationLink {
                     List {
                         Section {
-                            Button(tr("Проверить VPN")) { vpn = true }
+                            Button(ConnectionView.repairTitle) { vpn = true }
                             Text(FirstSetup.hasPair ? tr("Файл для связи с iPhone сохранён.") : tr("Открой «Добавить IPA», чтобы связать iPhone с ПК.")).foregroundStyle(.secondary)
                             if FirstSetup.available { Button(FirstSetup.title) { setup = true } }
                         }

@@ -46,7 +46,35 @@ struct InstallView: View {
         return .init(stage:text,percent:value.map { min(100,max(0,$0))/5*5 })
     }
 
-    private func renewAll() {
+    @State private var connectionPlan = ConnectionPlan()
+    private func offerRepair(_ error: Int32, for operation: ConnectionPlan.Operation) {
+        guard bridge.stage == -1, ConnectionPlan.canRepair(error), appPhase == .active else { return }
+        connected = false
+        connectionPlan.prepare(operation)
+        vpn = true
+    }
+
+    private func afterRepair() {
+        let operation = connectionPlan.take()
+        guard !busy, ready, appPhase == .active else { return }
+        switch operation {
+        case .install(let url): run(url,allowRepair:false)
+        case .renewAll: renewAll(allowRepair:false)
+        case nil: break
+        }
+    }
+
+    private var connectionSheet: some View {
+        Group {
+            if connectionPlan.pending != nil {
+                ConnectionView(continuation: { mode in connectionPlan.approve(mode:mode) })
+            } else {
+                ConnectionView()
+            }
+        }
+    }
+
+    private func renewAll(allowRepair:Bool = true) {
         guard !busy else { return }
         busy = true
         problem = ""
@@ -67,6 +95,7 @@ struct InstallView: View {
                 guard status == 0 else {
                     problem = item.name + " · " + explain(status)
                     lastError = status
+                    if allowRepair { offerRepair(status,for:.renewAll) }
                     return
                 }
                 done.insert(item.id)
@@ -261,7 +290,7 @@ struct InstallView: View {
             checks.append(AppLanguage.choose("Действующие сертификаты","Чинні сертифікати","Valid certificates") + " · " + String(valid))
         }
     }
-    private func run(_ url: URL?) {
+    private func run(_ url: URL?, allowRepair:Bool = true) {
         guard !busy else { return }
         busy = true; problem = ""; complete = false; code = ""
         bridge.stage = -1; bridge.appleError = 0
@@ -283,7 +312,12 @@ struct InstallView: View {
             busy = false; code = ""
             resuming = false; leftWhileWaiting = false
             if result == 0 { connected = true; complete = url != nil }
-            else { lastError = result; problem = explain(result); if result <= 16 || (55...59).contains(result) || (62...64).contains(result) { connected = false } }
+            else {
+                lastError = result
+                problem = explain(result)
+                if result <= 16 || (55...59).contains(result) || (62...64).contains(result) { connected = false }
+                if allowRepair, let url { offerRepair(result,for:.install(url)) }
+            }
         }
     }
     private func saveSpotify(onPC: Bool) {
@@ -467,7 +501,7 @@ struct InstallView: View {
                             if lastError > 0 { Text(AppLanguage.choose("Код Harness · \(lastError)", "Код Harness · \(lastError)", "Harness code · \(lastError)")).font(.caption).foregroundStyle(.secondary) }
                             if lastError == 58 || lastError == 64 { Link(tr("Настройки Harness"),destination:URL(string:UIApplication.openSettingsURLString)!) }
                             if [16,57,63].contains(lastError) {
-                                Button(tr("Настроить VPN")) { vpn = true }
+                                Button(ConnectionView.repairTitle) { vpn = true }
                             } else if [12,13,55,56,58,59,62,64,70].contains(lastError) {
                                 Button(tr("Проверить связь ещё раз")) { run(nil) }
                             }
@@ -493,7 +527,7 @@ struct InstallView: View {
                                 Button(tr("Проверить связь")) { run(nil) }
                                 DisclosureGroup(tr("Настроить заново")) { pairingButtons }
                             } else { pairingButtons }
-                            Button(tr("Настроить VPN")) { vpn = true }
+                            Button(ConnectionView.repairTitle) { vpn = true }
                             } header: { Text(tr("Подключение")) }
                             footer: { Text(!usb.isEmpty ? tr("Подключи свой iPhone кабелем. Не сообщай код другим.") : hasPair ? tr("Настройка сохранена.") : pairingType) }
                         }
@@ -530,7 +564,7 @@ struct InstallView: View {
                 Text(AppLanguage.choose("Файл изменился или сервер не поддерживает продолжение. Уже скачанная часть будет удалена.","Файл змінився або сервер не підтримує продовження. Завантажену частину буде видалено.","The file changed or this server cannot resume. Starting over deletes the partial download."))
             }
             .sheet(isPresented:$settings,onDismiss:{ account = SavedAccount.load()?.email; problem = "" }) { SettingsView() }
-            .sheet(isPresented:$vpn) { ConnectionView() }
+            .sheet(isPresented:$vpn,onDismiss:afterRepair) { connectionSheet }
             .onChange(of:bridge.stage) { _, stage in
                 if stage != 16 { leftWhileWaiting = false; resuming = false }
             }
