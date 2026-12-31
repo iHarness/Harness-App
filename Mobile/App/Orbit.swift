@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 @main
 struct Harness: App {
     init() { InstallProgress.cleanup(); Renewals.reconcile() }
-    var body: some Scene { WindowGroup { Dashboard().modifier(AppStyle()) }.backgroundTask(.appRefresh(Renewals.taskID)) { await Renewals.refresh() } }
+    var body: some Scene { WindowGroup { Dashboard().modifier(AppStyle()) }.backgroundTask(.appRefresh(Renewals.taskID)) { await Autopilot.shared.run() } }
 }
 
 private let mint = Color.accentColor
@@ -87,7 +87,7 @@ struct Dashboard: View {
         .id(language)
             .onAppear { reload(); if !seenGuide { if FirstSetup.available { setup = true } else { help = true } }; restoreIcon() }
             .task(id: phase) {
-                if phase == .active { restoreIcon() }
+                if phase == .active { restoreIcon(); Autopilot.shared.checkPower() }
                 if phase == .active && !installer && !all && renewal == nil && !spotify && !help && !setup && !loginSheet && selectedTab != 2 {
                     reload()
                     try? await Task.sleep(for:.seconds(1))

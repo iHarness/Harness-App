@@ -104,7 +104,7 @@ enum RenewalPlan {
     }
     static func confirmed(oldExpiry:Double, oldBuild:Int, current:SignedApp?, build:Int) -> Bool {
         guard let current else { return false }
-        return current.expiry > oldExpiry || (current.expiry == oldExpiry && build > oldBuild)
+        return outcome(oldExpiry:oldExpiry,oldBuild:oldBuild,current:current,build:build) != .unconfirmed
     }
     static func next(deadline: Date, now: Date) -> Date {
         max(now.addingTimeInterval(60), deadline.addingTimeInterval(-48*3600))
@@ -153,5 +153,41 @@ enum AppPresence {
             }
         }
         return true
+    }
+}
+
+extension RenewalPlan {
+    enum Hold: String { case offline, battery, locked }
+    static func hold(deadline:Date, now:Date, online:Bool, unlocked:Bool, low:Bool, charging:Bool) -> Hold? {
+        if !unlocked { return .locked }
+        if !online { return .offline }
+        if low && !charging && deadline.timeIntervalSince(now) > 6*3600 { return .battery }
+        return nil
+    }
+    static func outcome(oldExpiry:Double, oldBuild:Int, current:SignedApp, build:Int) -> RenewalEvent.Kind {
+        guard oldBuild > 0, build >= oldBuild, current.expiry >= oldExpiry else { return .unconfirmed }
+        if build > oldBuild { return current.expiry > oldExpiry ? .both : .version }
+        return current.expiry > oldExpiry ? .signature : .unconfirmed
+    }
+}
+
+// Only fixed categories, times and status numbers. No filenames, IDs or server messages.
+struct RenewalEvent: Codable {
+    enum Kind: String, Codable {
+        case signature, version, both, unconfirmed, pending, failed, offline, battery, locked, missing, schedule
+    }
+    let time:Date
+    let kind:Kind
+    let own:Bool
+    let background:Bool
+    let code:Int32
+
+    static func adding(_ event:Self, to data:Data) -> Data? {
+        var rows = (try? JSONDecoder().decode([Self].self,from:data)) ?? []
+        if let first = rows.first, first.kind == event.kind, first.background == event.background,
+           first.own == event.own, [.offline,.battery,.locked,.schedule].contains(event.kind),
+           event.time.timeIntervalSince(first.time) < 3600 { return data }
+        rows.insert(event,at:0)
+        return try? JSONEncoder().encode(Array(rows.prefix(30)))
     }
 }

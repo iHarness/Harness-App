@@ -24,6 +24,13 @@ enum Renewals {
         let url = chosen
         let id = app.id == "orbit" ? Bundle.main.bundleIdentifier ?? "" : app.id
         guard !id.isEmpty else { return 67 }
+        if app.id == "orbit" {
+            defaults.set(build,forKey:"previousBuild")
+            defaults.set(background,forKey:"previousBackground")
+            defaults.set(defaults.double(forKey:"lastAttempt"),forKey:"selfAttempt")
+            defaults.set(app.expiry,forKey:"previousExpiry")
+            log(.pending,own:true,background:background)
+        }
         let result = await Task.detached { () -> Int32 in
             if background && url.path == Transfer.file.path {
                 do { try Transfer.verifyAndSave() } catch { return 54 }
@@ -74,6 +81,7 @@ enum Renewals {
         guard enabled, let date = automaticApps.map(due).min() else {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier:taskID)
             defaults.removeObject(forKey:"nextAttempt")
+            defaults.removeObject(forKey:"refreshHold")
             defaults.set(false,forKey:"scheduleFailed")
             return
         }
@@ -83,65 +91,57 @@ enum Renewals {
             try BGTaskScheduler.shared.submit(request)
             defaults.set(date.timeIntervalSince1970,forKey:"nextAttempt")
             defaults.set(false,forKey:"scheduleFailed")
-        } catch { defaults.set(true,forKey:"scheduleFailed") }
-    }
-
-    // Replacing Harness can terminate this process before the installer replies.
-    static func reconcile() {
-        guard defaults.object(forKey:"previousExpiry") != nil else { return }
-        if RenewalPlan.confirmed(oldExpiry:defaults.double(forKey:"previousExpiry"),
-            oldBuild:defaults.integer(forKey:"previousBuild"),current:Library.orbit,build:build) {
-            defaults.set(defaults.integer(forKey:"renewedCount")+1,forKey:"renewedCount")
-            defaults.removeObject(forKey:"previousExpiry")
+        } catch {
+            defaults.set(true,forKey:"scheduleFailed")
+            log(.schedule,background:true)
         }
     }
 
-    static func begin(_ count:Int) {
+    private static let historyLock = NSLock()
+    static func log(_ kind:RenewalEvent.Kind, own:Bool = false, background:Bool, code:Int32 = 0) {
+        historyLock.lock()
+        defer { historyLock.unlock() }
+        let event = RenewalEvent(time:.now,kind:kind,own:own,background:background,code:code)
+        if let data = RenewalEvent.adding(event,to:defaults.data(forKey:"renewalHistory") ?? Data()) {
+            defaults.set(data,forKey:"renewalHistory")
+        }
+    }
+
+    // A self-install may terminate the process before the bridge returns.
+    static func reconcile() {
+        guard defaults.object(forKey:"previousExpiry") != nil, let own = Library.orbit else { return }
+        let result = RenewalPlan.outcome(oldExpiry:defaults.double(forKey:"previousExpiry"),
+            oldBuild:defaults.integer(forKey:"previousBuild"),current:own,build:build)
+        if result != .unconfirmed && (defaults.object(forKey:"selfAttempt") == nil ||
+           defaults.double(forKey:"selfAttempt") == defaults.double(forKey:"lastAttempt")) {
+            defaults.set(defaults.integer(forKey:"renewedCount")+1,forKey:"renewedCount")
+        }
+        log(result,own:true,background:defaults.bool(forKey:"previousBackground"))
         defaults.removeObject(forKey:"previousExpiry")
+    }
+
+    static func begin(_ count:Int) {
         defaults.set(0,forKey:"renewedCount")
         defaults.set(count,forKey:"attemptCount")
         defaults.set(Date.now.timeIntervalSince1970,forKey:"lastAttempt")
     }
 
-    static func attempt(_ item:SignedApp, background:Bool, ports:[Int] = [], upgrade:Bool = false) async -> Int32 {
+    static func record(_ item:SignedApp, status:Int32, background:Bool) {
+        if status == 72 { return }
         if item.id == "orbit" {
-            defaults.set(item.expiry,forKey:"previousExpiry")
-            defaults.set(build,forKey:"previousBuild")
-        }
-        let status = await renew(item,background:background,ports:ports,upgrade:upgrade)
-        if item.id != "orbit" && status == 0 {
-            defaults.set(defaults.integer(forKey:"renewedCount")+1,forKey:"renewedCount")
-        } else if item.id == "orbit" && status != 0 {
+            if status == 0 { return }
             defaults.removeObject(forKey:"previousExpiry")
+        } else if status == 0 {
+            defaults.set(defaults.integer(forKey:"renewedCount")+1,forKey:"renewedCount")
         }
-        return status
+        let kind:RenewalEvent.Kind = status == 0 ? .signature : status == 68 ? .missing : status == 66 ? .unconfirmed : .failed
+        log(kind,own:item.id == "orbit",background:background,code:status)
     }
 
-    static func refresh() async {
-        guard enabled else { return }
-        let pending = RenewalPlan.pending(automaticApps,now:.now,due:due)
-        guard !pending.isEmpty else { schedule(); return }
-        begin(pending.count)
-        for item in pending {
-            defaults.set(RenewalPlan.retry(deadline:item.deadline,now:.now),forKey:"due."+item.id)
-        }
-        // Reserve the retry before iOS can interrupt the task.
-        schedule()
-        guard await UIApplication.shared.isProtectedDataAvailable else { return }
-        if !records.isEmpty {
-            _ = await Task.detached { PhoneBridge.shared.execute(url:nil,ports:[],background:true,inventory:true) }.value
-        }
-        for item in pending {
-            guard enabled, !Task.isCancelled, await UIApplication.shared.isProtectedDataAvailable else { break }
-            _ = await attempt(item,background:true)
-            if item.id != "orbit" {
-                schedule()
-                await reminders()
-                await publishLibrary()
-            }
-        }
-        schedule()
-        await reminders()
+    static func attempt(_ item:SignedApp, background:Bool, ports:[Int] = [], upgrade:Bool = false) async -> Int32 {
+        let status = await renew(item,background:background,ports:ports,upgrade:upgrade)
+        record(item,status:status,background:background)
+        return status
     }
 
     @MainActor static func publishLibrary() {
@@ -177,6 +177,7 @@ struct RenewalSettings: View {
     @AppStorage("lastAttempt") private var last = 0.0
     @AppStorage("attemptCount") private var count = 0
     @AppStorage("renewedCount") private var successes = 0
+    @AppStorage("previousExpiry") private var awaiting = 0.0
     @State private var denied = false
     var body: some View {
         Section {
@@ -191,7 +192,10 @@ struct RenewalSettings: View {
                     await Renewals.reminders()
                 }
             }
-            if last > 0 {
+            RenewalHistory()
+            if awaiting > 0 {
+                Text("Harness · " + RenewalEvent.Kind.pending.title).font(.footnote)
+            } else if last > 0 {
                 VStack(alignment:.leading,spacing:4) {
                     Text(AppLanguage.choose("Обновлено","Поновлено","Renewed") + " · " + String(successes) + "/" + String(count))
                     Text(DisplayDate.string(Date(timeIntervalSince1970:last))).font(.caption).foregroundStyle(.secondary)
@@ -209,8 +213,8 @@ struct RenewalSettings: View {
             }
         } header: { Text(tr("Подпись приложений")) }
         footer: { Text(AppLanguage.choose(
-            "Планируем обновление за 48 часов до конца подписи. Время выбирает iOS. Нужны интернет, VPN и доступ к ключам. Если пришло напоминание, открой Harness и нажми «Обновить все».",
-            "Плануємо поновлення за 48 годин до кінця підпису. Час обирає iOS. Потрібні інтернет, VPN і доступ до ключів. Якщо прийшло нагадування, відкрий Harness і натисни «Оновити всі».",
-            "Refresh is scheduled 48 hours before expiry. iOS decides when it runs. Internet, VPN and key access are required. If reminded, open Harness and tap Refresh All.")) }
+            "Начинаем за 48 часов. При низком заряде можем подождать зарядки до последних 6 часов. Время выбирает iOS. Нужны интернет, VPN и доступ к ключам. Если пришло напоминание, открой Harness и нажми «Обновить все».",
+            "Починаємо за 48 годин. За низького заряду можемо почекати на заряджання до останніх 6 годин. Час обирає iOS. Потрібні інтернет, VPN і доступ до ключів. Якщо прийшло нагадування, відкрий Harness і натисни «Оновити всі».",
+            "Refresh starts up to 48 hours before expiry. Low battery may delay it until charging or the last 6 hours. iOS decides when it runs. Internet, VPN and key access are required. If reminded, open Harness and tap Refresh All.")) }
     }
 }

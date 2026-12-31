@@ -95,6 +95,23 @@ struct LibraryTests {
         precondition(RenewalPlan.retry(deadline:tick,now:tick) == tick.addingTimeInterval(7200))
         let late = RenewalPlan.pending([own]+items, now:tick) { $0.id == "new" ? tick.addingTimeInterval(1) : tick.addingTimeInterval(-1) }
         precondition(late.map(\.id) == ["old","orbit"])
+        let soon = tick.addingTimeInterval(6*3600)
+        let later = soon.addingTimeInterval(1)
+        precondition(RenewalPlan.hold(deadline:soon,now:tick,online:true,unlocked:true,low:true,charging:false) == nil)
+        precondition(RenewalPlan.hold(deadline:later,now:tick,online:true,unlocked:true,low:true,charging:false) == .battery)
+        precondition(RenewalPlan.hold(deadline:later,now:tick,online:true,unlocked:true,low:true,charging:true) == nil)
+        precondition(RenewalPlan.hold(deadline:soon,now:tick,online:false,unlocked:true,low:false,charging:true) == .offline)
+        precondition(RenewalPlan.hold(deadline:soon,now:tick,online:true,unlocked:false,low:false,charging:true) == .locked)
+        for (old,build,kind) in [(own.expiry,59,RenewalEvent.Kind.version),(own.expiry-1,59,.both),(own.expiry-1,58,.signature),(own.expiry,58,.unconfirmed),(own.expiry+1,59,.unconfirmed)] {
+            precondition(RenewalPlan.outcome(oldExpiry:old,oldBuild:58,current:own,build:build) == kind)
+        }
+        var historyData = Data()
+        for i in 0...35 {
+            historyData = RenewalEvent.adding(.init(time:tick,kind:.failed,own:false,background:true,code:Int32(i)),to:historyData)!
+        }
+        let events = try! JSONDecoder().decode([RenewalEvent].self,from:historyData)
+        precondition(events.count == 30 && events.first?.code == 35 && events.last?.code == 6)
+        print("Autopilot conditions, self-update outcomes and bounded history passed")
         precondition(!RenewalPlan.confirmed(oldExpiry:own.expiry,oldBuild:49,current:own,build:49))
         precondition(RenewalPlan.confirmed(oldExpiry:own.expiry,oldBuild:48,current:own,build:49))
         precondition(items.count == 2 && items[0].id == "new" && items[1].icon == nil)

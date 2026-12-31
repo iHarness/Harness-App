@@ -87,7 +87,7 @@ struct InstallView: View {
             Renewals.begin(remaining.count)
             var missing = [String]()
             for item in remaining {
-                guard Renewals.source(item) != nil else { missing.append(item.name); continue }
+                guard Renewals.source(item) != nil else { Renewals.record(item,status:68,background:false); missing.append(item.name); continue }
                 progressName = item.name
                 bridge.stage = -1
                 bridge.appleError = 0
@@ -277,9 +277,9 @@ struct InstallView: View {
             var result = await Task.detached(priority: .userInitiated) {
                 PhoneBridge.shared.execute(url: url, ports: ports, spotify:remoteFile,expectedID:expected)
             }.value
-            if result == 0, let renewal, url != nil {
-                result = Renewals.verify(renewal)
-                if result == 0 { UserDefaults.standard.set(1,forKey:"renewedCount") }
+            if let renewal, url != nil {
+                if result == 0 { result = Renewals.verify(renewal) }
+                Renewals.record(renewal,status:result,background:false)
             }
             saved = Transfer.saved; partial = Transfer.partial
             busy = false; code = ""
@@ -445,7 +445,7 @@ struct InstallView: View {
                     Section {
                         VStack(spacing:16) {
                             Image(systemName:"checkmark.circle.fill").font(.largeTitle).foregroundStyle(.green).accessibilityHidden(true)
-                            Text(renewal == nil && batch.isEmpty ? tr("Приложение установлено") : tr("Обновление установлено")).font(.title2.bold())
+                            Text(done.contains("orbit") ? RenewalEvent.Kind.pending.title : renewal == nil && batch.isEmpty ? tr("Приложение установлено") : RenewalEvent.Kind.signature.title).font(.title2.bold())
                             Text(batch.isEmpty ? tr("Найди приложение на экране «Домой» или в библиотеке приложений.") : tr("Открой Harness снова и проверь даты.")).foregroundStyle(.secondary)
                             Button(tr("Готово")) { dismiss() }.buttonStyle(.borderedProminent).controlSize(.large)
                         }.frame(maxWidth:.infinity).multilineTextAlignment(.center).padding(.vertical,20)
