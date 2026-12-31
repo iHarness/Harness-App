@@ -46,6 +46,7 @@ struct CatalogView:View {
     }
     var body:some View {
         List {
+            ReleaseBanner(inList:true)
             Section {
                 Button { installer = true } label: { Label(tr("Добавить IPA"),systemImage:"plus.circle.fill") }
                 HStack {

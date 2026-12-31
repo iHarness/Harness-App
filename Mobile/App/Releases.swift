@@ -134,40 +134,46 @@ struct ReleaseSettings: View {
     }
 }
 
-struct ReleaseBanner: View {
+// One lookup and one dismissal for all tabs. Each screen lays out the
+// notice in its scroll content, below its own navigation bar.
+private struct ReleaseNotice {
+    let release: PhoneRelease
+    let update: (SignedApp) -> Void
+    let later: () -> Void
+}
+
+private enum ReleaseNoticeKey: EnvironmentKey {
+    static let defaultValue: ReleaseNotice? = nil
+}
+
+private extension EnvironmentValues {
+    var releaseNotice: ReleaseNotice? {
+        get { self[ReleaseNoticeKey.self] }
+        set { self[ReleaseNoticeKey.self] = newValue }
+    }
+}
+
+struct ReleaseMonitor: ViewModifier {
     @Environment(\.scenePhase) private var phase
     @AppStorage("betaChannel") private var beta = false
     @State private var available: PhoneRelease?
     @State private var dismissed: String?
-    @State private var install = false
+    @State private var install: SignedApp?
 
-    var body: some View {
-        VStack(spacing: 0) {
-            if let release = available, (release.channel == "beta") == beta,
-               dismissed != release.tag {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(tr("Доступна версия ") + "Harness " + release.version,
-                          systemImage: "arrow.down.circle.fill").font(.headline)
-                    if let own = Library.orbit {
-                        HStack {
-                            Button(tr("Обновить")) { install = true }
-                                .buttonStyle(.borderedProminent)
-                                .sheet(isPresented: $install) {
-                                    InstallView(batch: [own], upgrade: true) { install = false }
-                                }
-                            later(release)
-                        }.buttonBorderShape(.capsule)
-                    } else {
-                        Text(tr("Для обновления нужен действующий профиль Harness.")).font(.footnote)
-                        later(release)
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                 .padding(14).background(Color.accentColor.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))
-                 .padding(.horizontal, 16).padding(.vertical, 6)
-            }
+    private var notice: ReleaseNotice? {
+        guard let release = available, (release.channel == "beta") == beta,
+              dismissed != release.tag else { return nil }
+        return ReleaseNotice(release:release, update:{ install = $0 },
+                             later:{ dismissed = release.tag })
+    }
+
+    func body(content: Content) -> some View {
+        content.environment(\.releaseNotice, notice)
+        .sheet(item:$install) { own in
+            InstallView(batch:[own], upgrade:true) { install = nil }
         }
         .task(id: phase == .active ? (beta ? "beta" : "stable") : "inactive") {
-            guard phase == .active, !install else { return }
+            guard phase == .active, install == nil else { return }
             let channel = beta
             do {
                 let (release, _) = try await PhoneRelease.latest()
@@ -179,8 +185,58 @@ struct ReleaseBanner: View {
         }
     }
 
-    private func later(_ release: PhoneRelease) -> some View {
-        Button(AppLanguage.choose("Позже","Пізніше","Later")) { dismissed = release.tag }
-            .frame(minHeight: 44)
+}
+
+struct ReleaseBanner: View {
+    @Environment(\.releaseNotice) private var notice
+    var inList = false
+
+    var body: some View {
+        if let notice {
+            if inList {
+                Section {
+                    card(notice)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+            } else {
+                card(notice)
+            }
+        }
+    }
+
+    private func card(_ notice: ReleaseNotice) -> some View {
+        VStack(alignment:.leading, spacing:10) {
+            Label(tr("Доступна версия ") + "Harness " + notice.release.version,
+                  systemImage:"arrow.down.circle.fill")
+                .font(.headline)
+                .fixedSize(horizontal:false, vertical:true)
+            if let own = Library.orbit {
+                ViewThatFits(in:.horizontal) {
+                    HStack(spacing:16) { actions(notice, own) }.fixedSize(horizontal:true, vertical:false)
+                    VStack(alignment:.leading, spacing:4) { actions(notice, own) }
+                }
+            } else {
+                Text(tr("Для обновления нужен действующий профиль Harness.")).font(.footnote)
+                later(notice)
+            }
+        }
+        .buttonBorderShape(.capsule)
+        .frame(maxWidth:.infinity, alignment:.leading)
+        .padding(16)
+        .background(Color.accentColor.opacity(0.13), in: RoundedRectangle(cornerRadius:20))
+    }
+
+    @ViewBuilder private func actions(_ notice: ReleaseNotice, _ own: SignedApp) -> some View {
+        Button(tr("Обновить")) { notice.update(own) }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+        later(notice)
+    }
+
+    private func later(_ notice: ReleaseNotice) -> some View {
+        Button(AppLanguage.choose("Позже","Пізніше","Later"), action:notice.later)
+            .buttonStyle(.borderless)
+            .frame(minHeight:44)
     }
 }

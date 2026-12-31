@@ -226,6 +226,7 @@ struct SettingsView: View {
 
     private var hub: some View {
         List {
+            ReleaseBanner(inList:true)
             Section {
                 NavigationLink { accountPage } label: {
                     HStack(spacing:14) {

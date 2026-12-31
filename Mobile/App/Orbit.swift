@@ -78,7 +78,7 @@ struct Dashboard: View {
             library.tabItem { Label(tr("Приложения"),systemImage:"square.grid.2x2.fill") }.tag(3)
             SettingsView(embedded:true).tabItem { Label(tr("Настройки"),systemImage:"gearshape.fill") }.tag(2)
         }.sensoryFeedback(.selection,trigger:selectedTab) { _,_ in feedback == "on" }
-        .safeAreaInset(edge: .top, spacing: 0) { ReleaseBanner() }
+        .modifier(ReleaseMonitor())
         .id(language)
             .onAppear { reload(); if !seenGuide { if FirstSetup.available { setup = true } else { help = true } }; restoreIcon() }
             .task(id: phase) {
@@ -182,6 +182,7 @@ struct Dashboard: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:20) {
+                    ReleaseBanner()
                     VStack(spacing: 0) {
                         AnnouncementView()
                         if let first = installedApps.first { Countdown(app:first) }
@@ -262,6 +263,7 @@ struct Dashboard: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
+                    ReleaseBanner()
                     addButton
                     if !queue.isEmpty {
                         VStack(alignment: .leading, spacing: 13) {
