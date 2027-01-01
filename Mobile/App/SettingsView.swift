@@ -81,6 +81,7 @@ struct SettingsView: View {
             busy = false; code = ""
             guard result == 0 else {
                 switch result {
+                case 30: problem = AppLanguage.signInRefused()
                 case 23: problem = tr("Введи тот же аккаунт Apple, который использовал на ПК для установки Harness.")
                 case 31: problem = tr("Сервис входа временно недоступен. Проверь интернет и попробуй позже.")
                 case 38: problem = tr("Код не принят. Начни вход заново.")

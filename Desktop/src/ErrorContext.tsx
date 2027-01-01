@@ -52,9 +52,9 @@ export const ErrorProvider: React.FC<{ children: React.ReactNode }> = ({
       setSuggestions([]);
       return;
     }
-    if (error.message?.includes("-20970")) {
+    if (/[-−]20970(?!\d)/.test(error.message ?? "")) {
       setSimpleError("Apple відхилила вхід (−20970)");
-      setSuggestions(["Перевір вхід у свій обліковий запис на пристрої Apple. Цей код також виникає через несумісність запиту застосунку з сервісом Apple."]);
+      setSuggestions(["Перевір адресу пошти й пароль у Harness. Якщо з цими даними вдається увійти на account.apple.com, спробуй пізніше. Змінювати акаунт або видаляти сертифікати не потрібно."]);
       return;
     }
     if (error.message?.includes("-29004") || error.message?.includes("PTM/TK")) {
@@ -76,7 +76,6 @@ export const ErrorProvider: React.FC<{ children: React.ReactNode }> = ({
     <ErrorContext.Provider
       value={{
         err: (msg: string, err: AppError) => {
-          console.log(err);
           setMsg(msg);
           setError(err);
           setMoreDetailsOpen(false);

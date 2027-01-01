@@ -304,8 +304,14 @@ pub unsafe extern "C" fn orbit_key_matches(key: *const u8, k: i32, cert: *const 
 
 fn classify(err: &str, default: i32) -> i32 {
     let text = err.to_ascii_lowercase();
+    if ["-20970", "−20970"].iter().any(|code| {
+        text.match_indices(*code).any(|(i, value)| {
+            !text.as_bytes().get(i + value.len()).is_some_and(u8::is_ascii_digit)
+        })
+    }) {
+        return 30;
+    }
     for (pattern, code) in [
-        ("-20970", 30),
         ("-29004", 31),
         ("http 401", 31),
         ("anisette", 31),
@@ -1055,7 +1061,9 @@ mod tests {
     #[test]
     fn errors() {
         assert_eq!(classify("Developer error 7460", 25), 32);
-        assert_eq!(classify("Error -20970", 21), 30);
+        assert_eq!(classify("Auth error -20970: rejected", 21), 30);
+        assert_eq!(classify("Error −20970", 21), 30);
+        assert_eq!(classify("Error -209700", 21), 21);
         assert_eq!(classify("InvalidCompanionAppBundleIdentifier", 26), 35);
         assert_eq!(classify("unknown", 25), 25)
     }

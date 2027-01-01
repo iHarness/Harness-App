@@ -202,12 +202,6 @@ impl GrandSlam {
         sms: bool,
     ) -> Result<reqwest::header::HeaderMap, Report> {
         let mut headers = reqwest::header::HeaderMap::new();
-        // Identify this desktop client consistently throughout the sign-in flow.
-        headers.insert("X-Apple-Client-App-Name", HeaderValue::from_static("Orbit"));
-        headers.insert(
-            "X-Apple-I-Client-Bundle-Id",
-            HeaderValue::from_static("com.smokedevv.orbit.desktop"),
-        );
         if !sms {
             headers.insert("Content-Type", HeaderValue::from_static("text/x-xml-plist"));
             headers.insert("Accept", HeaderValue::from_static("text/x-xml-plist"));
@@ -224,6 +218,14 @@ impl GrandSlam {
             HeaderValue::from_str(&client_info.user_agent)?,
         );
         headers.insert(
+            "X-Apple-Client-App-Name",
+            HeaderValue::from_static("isideload"),
+        );
+        headers.insert(
+            "X-Apple-I-Client-Bundle-Id",
+            HeaderValue::from_static("me.nabdev.isideload"),
+        );
+        headers.insert(
             "X-Xcode-Version",
             HeaderValue::from_static("27.0 (27A5218g)"),
         );
@@ -231,7 +233,7 @@ impl GrandSlam {
             "X-Apple-App-Info",
             HeaderValue::from_static("com.apple.gs.xcode.auth"),
         );
-        headers.insert("X-Apple-I-SRL-NO", HeaderValue::from_str("C02000000000")?);
+        headers.insert("X-Apple-I-SRL-NO", HeaderValue::from_str("C02000010000")?);
         headers.insert(
             reqwest::header::CONNECTION,
             HeaderValue::from_static("close"),

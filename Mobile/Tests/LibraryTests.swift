@@ -111,6 +111,10 @@ struct LibraryTests {
         }
         let events = try! JSONDecoder().decode([RenewalEvent].self,from:historyData)
         precondition(events.count == 30 && events.first?.code == 35 && events.last?.code == 6)
+        for lang in ["uk","ru","en"] {
+            let message = AppLanguage.signInRefused(language:lang)
+            precondition(message.contains("−20970") && !message.contains("ПК") && !message.contains(" PC"))
+        }
         print("Autopilot conditions, self-update outcomes and bounded history passed")
         precondition(!RenewalPlan.confirmed(oldExpiry:own.expiry,oldBuild:49,current:own,build:49))
         precondition(RenewalPlan.confirmed(oldExpiry:own.expiry,oldBuild:48,current:own,build:49))

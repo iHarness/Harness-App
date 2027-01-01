@@ -1,6 +1,11 @@
 import Foundation
 
 enum AppLanguage {
+    static func signInRefused(language:String = current) -> String {
+        choose("Apple отклонила вход (−20970). Проверь почту и пароль в Harness. Если вход на account.apple.com работает, попробуй позже. Менять аккаунт не нужно.",
+               "Apple відхилила вхід (−20970). Перевір пошту й пароль у Harness. Якщо вхід на account.apple.com працює, спробуй пізніше. Змінювати акаунт не потрібно.",
+               "Apple rejected sign-in (−20970). Check your email and password in Harness. If you can sign in at account.apple.com, try again later. You don’t need to switch accounts.", language:language)
+    }
     static let key = "harness.language"
     static func resolve(_ selection:String, preferred:[String] = Locale.preferredLanguages) -> String {
         if ["uk","en","ru"].contains(selection) { return selection }
